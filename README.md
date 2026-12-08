@@ -11,3 +11,4 @@ A real-size Yamaha drum kit you can place on your floor in AR and play.
 Everything runs on the device. Nothing is recorded or uploaded.
 
 The kit is the Yamaha model from `Drum_Kit_Yamaha.blend`, converted to `kit.glb` (web) and `kit.usdz` (Apple AR). The sounds are synthesised in the browser.
+
