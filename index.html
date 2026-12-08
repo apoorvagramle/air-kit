@@ -4,23 +4,26 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Air Kit</title>
-<meta name="description" content="Place a real-size drum kit on your floor with your phone camera and play it.">
+<meta name="description" content="Practise drums at home: your phone or iPad camera puts a real Yamaha kit around you, and your sticks and feet play it.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-/* VOICE: a rehearsal room, calm and real; the kit is the star and the interface stays out of the way
-   IDEA: the "view in your room" button from a furniture shop, for a drum kit you can play
-   PICTURE: the real Yamaha kit, slowly turnable, then standing on your own floor through the camera
-   COLOUR+TYPE: charcoal, Yamaha lacquer red for the one main action; Anton for the name, Inter for the rest
-   LAYOUT: preview fills the screen; title and the AR button sit over it; in AR, a thumb bar along the bottom */
-:root{--bg:#0d0d10;--glass:rgba(16,16,19,.78);--line:rgba(255,255,255,.16);--ink:#f4f4f6;--mute:#b0b2ba;--acc:#c8102e}
+/* VOICE: a rehearsal room at home, calm and real; the kit and you are the picture, the interface steps aside
+   IDEA: a practice-room mirror with a real Yamaha kit set up around your seat
+   PICTURE: your own front-camera video, full brightness, with the kit lit, shadowed and standing on your floor
+   COLOUR+TYPE: charcoal glass panels, Yamaha lacquer red for the one main action; Anton for the name, Inter for the rest
+   LAYOUT: the video fills the screen; a setup card on first run; a slim control bar along the bottom while playing */
+:root{--bg:#0d0d10;--glass:rgba(16,16,19,.78);--line:rgba(255,255,255,.16);--ink:#f4f4f6;--mute:#b2b4bc;--acc:#c8102e;--ok:#3ecf8e}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.45 Inter,system-ui,sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased}
-button{font:inherit;color:inherit;background:rgba(255,255,255,.1);border:1px solid var(--line);border-radius:999px;padding:10px 16px;min-height:46px;min-width:46px;cursor:pointer;touch-action:manipulation}
-button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+html,body{margin:0;height:100%;background:#000;color:var(--ink);font:16px/1.45 Inter,system-ui,sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased}
+button,select{font:inherit;color:inherit}
+button{background:rgba(255,255,255,.1);border:1px solid var(--line);border-radius:999px;padding:10px 16px;min-height:46px;min-width:46px;cursor:pointer;touch-action:manipulation;white-space:nowrap}
+button:focus-visible,select:focus-visible{outline:2px solid #fff;outline-offset:2px}
 button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
 button.on{background:#fff;color:#111;border-color:#fff}
-button:disabled{opacity:.5}
+button:disabled{opacity:.45}
+select{background:#1b1b20;border:1px solid var(--line);border-radius:999px;padding:10px 12px;min-height:46px}
+input[type=range]{accent-color:var(--acc)}
 .hide{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -28,57 +31,98 @@ button:disabled{opacity:.5}
 <body>
 
 <style>
-#cv{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
-#home{position:fixed;left:0;right:0;bottom:0;padding:24px max(20px,env(safe-area-inset-left)) max(24px,env(safe-area-inset-bottom));background:linear-gradient(transparent,rgba(13,13,16,.92) 38%)}
-#home h1{font:clamp(54px,14vw,96px)/.9 Anton,Impact,sans-serif;margin:0;letter-spacing:.01em}#home h1 span{color:var(--acc)}
-#home p{margin:10px 0 18px;color:#dcdde2;max-width:30em}
-#home .btns{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-#arBtn{font-size:18px;padding:14px 26px;min-height:54px}
-#iosAR{font-size:18px;padding:14px 26px;min-height:54px}
-#note{color:var(--mute);font-size:14px;margin-top:12px;max-width:34em}
-#hint{position:fixed;top:max(16px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);font-size:13px;color:var(--mute);background:var(--glass);padding:6px 12px;border-radius:999px;white-space:nowrap}
+#stage{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);overflow:hidden;background:#000}
+#gl{position:absolute;inset:0;width:100%;height:100%;transform:scaleX(-1)}
+#ov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 </style>
-<canvas id="cv"></canvas>
-<div id="hint">Drag to turn the kit · tap a drum to hear it</div>
-<section id="home">
- <h1>AIR<span>KIT</span></h1>
- <p>A real-size Yamaha kit for your room. Point your phone at the floor, place the kit, walk around it and play it.</p>
- <div class="btns">
-  <button class="pri" id="arBtn" disabled>Loading kit…</button>
-  <button class="pri hide" id="iosAR">View in your room</button>
- </div>
- <p id="note"></p>
-</section>
+<div id="stage"><canvas id="gl"></canvas><canvas id="ov"></canvas></div>
 
 <style>
-#xr{position:fixed;inset:0;pointer-events:none;font-size:15px}
-#xr>*{pointer-events:auto}
-#status{position:absolute;top:max(14px,env(safe-area-inset-top));left:12px;right:12px;margin:auto;width:fit-content;max-width:calc(100% - 24px);padding:9px 16px;border-radius:20px;background:var(--glass);border:1px solid var(--line);text-align:center}
-#tools{position:absolute;left:0;right:0;bottom:0;padding:10px 10px max(12px,env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:8px;justify-content:center;background:linear-gradient(transparent,rgba(0,0,0,.55))}
-#tools .grp{display:flex;gap:6px;background:var(--glass);border:1px solid var(--line);border-radius:999px;padding:4px}
-#tools .grp button{border:0;background:none}
-#tools .grp button.on{background:#fff;color:#111}
-#exitBtn{position:absolute;top:max(12px,env(safe-area-inset-top));right:12px;background:var(--glass)}
-#beat{position:absolute;top:max(66px,calc(env(safe-area-inset-top) + 56px));left:50%;transform:translateX(-50%);display:flex;gap:10px;padding:7px 11px;border-radius:999px;background:var(--glass)}
-#beat i{width:11px;height:11px;border-radius:50%;background:rgba(255,255,255,.3)}#beat i.on{background:#fff}#beat i.on:first-child{background:var(--acc)}
-#ov2{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-#camPeek{position:absolute;left:10px;top:max(64px,calc(env(safe-area-inset-top) + 54px));width:120px;border:1px solid var(--line);border-radius:8px;image-rendering:pixelated;background:#000}
+#card{position:fixed;inset:0;display:grid;place-items:center;padding:20px;background:radial-gradient(ellipse at 50% 20%,rgba(40,16,24,.92),rgba(10,10,12,.97) 70%);z-index:10;overflow:auto}
+.cardin{max-width:560px;width:100%}
+.cardin h1{font:clamp(56px,13vw,100px)/.9 Anton,Impact,sans-serif;margin:0;letter-spacing:.01em}.cardin h1 span{color:var(--acc)}
+.cardin .lead{color:#dcdde2;margin:12px 0 18px}
+.cardin ol{margin:0 0 20px;padding:0;list-style:none;display:grid;gap:10px;counter-reset:s}
+.cardin li{display:grid;grid-template-columns:32px 1fr;gap:10px;color:#dcdde2}
+.cardin li::before{counter-increment:s;content:counter(s);display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:rgba(255,255,255,.1);font-weight:700;font-size:14px}
+.cardin .go{font-size:18px;padding:14px 30px;min-height:54px}
+#err{color:#ffb3b3;margin-top:12px;min-height:1.2em}#err b{color:#fff}
+.fine{color:var(--mute);font-size:13px;margin-top:14px}
+#setupTip{position:fixed;top:max(12px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:max-content;max-width:min(92vw,640px);padding:10px 16px;border-radius:18px;background:var(--glass);border:1px solid var(--line);text-align:center;z-index:5;font-size:15px}
+#checks{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin-top:6px;font-size:13px;color:var(--mute)}
+#checks span.ok{color:var(--ok)}
 </style>
-<div id="xr" class="hide">
- <canvas id="ov2"></canvas>
- <div id="status">Move your phone slowly over the floor…</div>
- <button id="exitBtn" aria-label="Leave AR">Exit</button>
- <div id="beat" class="hide"><i></i><i></i><i></i><i></i></div>
- <canvas id="camPeek" class="hide"></canvas>
- <div id="tools">
-  <button class="pri" id="placeBtn" disabled>Place kit here</button>
-  <div class="grp hide" id="turnGrp"><button id="rotL" aria-label="Turn left">⟲</button><button id="flipBtn">Face me / face away</button><button id="rotR" aria-label="Turn right">⟳</button></div>
-  <div class="grp hide" id="sizeGrp"><button id="smaller" aria-label="Smaller">−</button><button id="sizeTxt" disabled>100%</button><button id="bigger" aria-label="Bigger">+</button></div>
-  <button class="hide" id="moveBtn">Move kit</button>
-  <div class="grp hide" id="clickGrp"><button id="clickBtn">Click off</button><button id="slower" aria-label="Slower">−</button><button id="bpmTxt" disabled>80</button><button id="faster" aria-label="Faster">+</button></div>
-  <button class="hide" id="stickBtn">Stick mode</button>
-  <button class="hide" id="calBtn">Calibrate sticks</button>
+<div id="card">
+ <div class="cardin">
+  <h1>AIR<span>KIT</span></h1>
+  <p class="lead">Practise drums at home. Your camera puts a real Yamaha kit around your seat, and your sticks and feet play it.</p>
+  <ol>
+   <li>Stand your phone or iPad sideways (landscape), 2–3&nbsp;m in front of your chair at about chest height, so it sees all of you, feet included.</li>
+   <li>Sit like you're at a kit: feet flat, right foot where the kick pedal goes, left foot on the hi-hat pedal.</li>
+   <li>Keep the coloured bands near your stick tips. You'll hold them up to the camera once so it learns the colours.</li>
+  </ol>
+  <button class="pri go" id="go" disabled>Loading the kit…</button>
+  <div id="err" role="alert"></div>
+  <p class="fine">Everything runs on your device. Nothing is recorded or uploaded. Works in Chrome on Android, Safari on iPad and iPhone, and Chrome on a computer.</p>
  </div>
+</div>
+<div id="setupTip" class="hide"><div id="tipText"></div><div id="checks"></div></div>
+
+<style>
+#bar{position:fixed;left:0;right:0;bottom:0;padding:10px 10px max(12px,env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;z-index:5;transition:opacity .5s;background:linear-gradient(transparent,rgba(0,0,0,.5))}
+body.idle #bar{opacity:0}
+.grp{display:flex;align-items:center;gap:4px;background:var(--glass);border:1px solid var(--line);border-radius:999px;padding:4px}
+.grp button{border:0;background:none}.grp button.on{background:#fff;color:#111}
+.grp output{min-width:2.6em;text-align:center;font:20px/1 Anton,sans-serif}
+#beat{position:fixed;top:max(12px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;gap:10px;padding:8px 12px;border-radius:999px;background:var(--glass);z-index:5}
+#beat i{width:12px;height:12px;border-radius:50%;background:rgba(255,255,255,.3)}#beat i.on{background:#fff}#beat i.on:first-child{background:var(--acc)}
+#hud{position:fixed;right:12px;top:max(12px,env(safe-area-inset-top));padding:12px 14px;border-radius:16px;background:var(--glass);border:1px solid var(--line);z-index:5;min-width:160px}
+#verdict{font:28px/1 Anton,sans-serif}#vdetail{font-size:12px;color:var(--mute);margin-top:4px}
+#hudStats{display:flex;gap:14px;margin-top:8px;font-size:12px;color:var(--mute)}#hudStats b{display:block;color:var(--ink);font:20px/1 Anton,sans-serif}
+#toast{position:fixed;left:50%;top:max(70px,calc(env(safe-area-inset-top) + 60px));transform:translateX(-50%);width:max-content;max-width:min(92vw,620px);padding:10px 16px;border-radius:18px;background:rgba(16,16,19,.94);border:1px solid var(--line);text-align:center;z-index:8;font-size:14px}
+</style>
+<div id="bar" class="hide">
+ <div class="grp" role="group" aria-label="Mode"><button id="mFree" class="on">Free play</button><button id="mMetro">Click</button><button id="mGroove">Groove</button></div>
+ <div class="grp hide" id="tempo"><button id="slower" aria-label="Slower">−</button><output id="bpmOut">80</output><button id="faster" aria-label="Faster">+</button></div>
+ <select id="groove" class="hide" aria-label="Groove"></select>
+ <button id="refit">Sit &amp; refit</button>
+ <button id="recal">Calibrate sticks</button>
+ <button id="setBtn">Settings</button>
+</div>
+<div id="beat" class="hide"><i></i><i></i><i></i><i></i></div>
+<div id="hud" class="hide"><div id="verdict">Ready</div><div id="vdetail"></div><div id="hudStats"><div><b id="sAcc">–</b>on time</div><div><b id="sAvg">–</b>ms off</div><div><b id="sStreak">0</b>streak</div></div></div>
+<div id="toast" class="hide"></div>
+
+<style>
+#settings{position:fixed;right:10px;bottom:calc(80px + env(safe-area-inset-bottom));width:min(360px,calc(100vw - 20px));max-height:calc(100vh - 120px);overflow:auto;padding:16px;border-radius:20px;background:rgba(16,16,19,.96);border:1px solid var(--line);z-index:9}
+#settings h3{margin:0 0 4px;font:22px/1 Anton,sans-serif;letter-spacing:.02em}
+#settings h4{margin:16px 0 0;font-size:12px;color:var(--mute);font-weight:600;border-top:1px solid var(--line);padding-top:12px}
+.row{margin-top:10px}.row label{display:flex;justify-content:space-between;font-size:13px;color:var(--mute)}.row label output{color:var(--ink)}
+.row input{width:100%}
+.ck{display:flex;gap:10px;align-items:center;margin-top:12px;font-size:14px}.ck input{width:20px;height:20px;accent-color:var(--acc)}
+.help{font-size:12px;color:var(--mute);margin:4px 0 0}
+@media (max-height:520px){button,select{min-height:38px;padding:6px 12px;font-size:14px}#bar{gap:6px;padding:6px 8px max(6px,env(safe-area-inset-bottom))}.grp output{font-size:17px}
+ #settings{top:8px;bottom:auto;max-height:calc(100vh - 66px)}#hud{transform:scale(.85);transform-origin:top right}#toast{top:max(56px,env(safe-area-inset-top))}}
+</style>
+<div id="settings" class="hide" role="dialog" aria-label="Settings">
+ <h3>Settings</h3>
+ <h4>Kit placement</h4>
+ <div class="row"><label for="dist">Kit closer / further <output id="distOut"></output></label><input type="range" id="dist" min="-0.4" max="0.4" step="0.02"></div>
+ <div class="row"><label for="hgt">Kit lower / higher <output id="hgtOut"></output></label><input type="range" id="hgt" min="-0.25" max="0.25" step="0.01"></div>
+ <div class="row"><label for="side">Kit left / right <output id="sideOut"></output></label><input type="range" id="side" min="-0.4" max="0.4" step="0.02"></div>
+ <div class="row"><label for="size">Kit size <output id="sizeOut"></output></label><input type="range" id="size" min="0.8" max="1.2" step="0.01"></div>
+ <div class="row"><label for="fov">Camera field of view <output id="fovOut"></output></label><input type="range" id="fov" min="50" max="120" step="1"></div>
+ <p class="help">If the kit looks too big or small next to you, change the field of view. iPad front cameras are very wide (about 100°), and phones are about 70°.</p>
+ <h4>Playing</h4>
+ <div class="row"><label for="sens">Hit sensitivity <output id="sensOut"></output></label><input type="range" id="sens" min="1" max="10" step="1"></div>
+ <div class="row"><label for="look">Look-ahead <output id="lookOut"></output></label><input type="range" id="look" min="0" max="50" step="5"></div>
+ <p class="help">Plays each hit a moment early, using your stick's speed, to hide the camera's delay.</p>
+ <div class="row"><label for="tol">Stick colour match <output id="tolOut"></output></label><input type="range" id="tol" min="6" max="40" step="1"></div>
+ <div class="row"><label for="vol">Volume <output id="volOut"></output></label><input type="range" id="vol" min="0" max="1.5" step="0.05"></div>
+ <label class="ck"><input type="checkbox" id="feetCk"> Kick and hi-hat pedals with my feet</label>
+ <label class="ck"><input type="checkbox" id="showCk"> Show what the camera is tracking</label>
+ <label class="ck"><input type="checkbox" id="guideCk"> Play the groove along with me</label>
+ <p class="help">Keyboard: Space kick, D snare, S hi-hat, F G H toms, J floor tom, A crash, L crash 2, K ride.</p>
 </div>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
@@ -87,42 +131,61 @@ import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
-import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {XREstimatedLight} from 'three/addons/webxr/XREstimatedLight.js';
 
 const $=s=>document.querySelector(s);
-const store={get(k,d){try{const v=localStorage.getItem('airkit.'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('airkit.'+k,JSON.stringify(v))}catch(e){}}};
+const store={get(k,d){try{const v=localStorage.getItem('airkit5.'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('airkit5.'+k,JSON.stringify(v))}catch(e){}}};
+const isIPad=/iPad/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const isPhone=/iPhone|Android.+Mobile/.test(navigator.userAgent);
+const DEF={dist:0,hgt:0,side:0,size:1,fov:isIPad?100:isPhone?72:65,sens:6,look:25,tol:16,vol:1,feet:true,show:false,guide:false,bpm:80,groove:0};
+const settings=Object.assign({},DEF,store.get('settings',{}));
+const save=()=>store.set('settings',settings);
 const NAMES={crash:'Crash',crash2:'Crash 2',ride:'Ride',hihat:'Hi-hat',tom1:'Tom 1',tom2:'Tom 2',tom3:'Tom 3',snare:'Snare',floor:'Floor tom',kick:'Kick'};
+// Blender object names in the Yamaha kit
 const NODE={snare:'Virvel',kick:'Cylinder.020',floor:'Cylinder.009',tom1:'Cylinder.008',tom2:'Cylinder.003',tom3:'Cylinder',hihat:'HiHat',crash:'Circle.015',crash2:'Circle.011',ride:'Circle.012'};
 const CYMS=new Set(['hihat','crash','crash2','ride']);
-const settings=Object.assign({scale:1,bpm:80,tol:16,flipCam:false},store.get('ar',{}));
-const save=()=>store.set('ar',settings);
+// where the drummer sits in the kit, in metres (the kit's front faces +z, toward the camera): behind the snare, pedals under the feet
+const SEAT={x:0,z:-.80};
+const UNIT=.18; // metres per Blender unit
 
-/* ---------- renderer and scene ---------- */
-const canvas=$('#cv');
-const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'high-performance'});
-renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));renderer.setSize(innerWidth,innerHeight,false);
-renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;
-renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
-renderer.xr.enabled=true;
+/* ---------- renderer ---------- */
+const stage=$('#stage'),glc=$('#gl'),ov=$('#ov'),g2=ov.getContext('2d');
+const renderer=new THREE.WebGLRenderer({canvas:glc,antialias:true,powerPreference:'high-performance'});
+renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;
 const scene=new THREE.Scene();
-const pmrem=new THREE.PMREMGenerator(renderer);const roomEnv=pmrem.fromScene(new RoomEnvironment(),.04).texture;scene.environment=roomEnv;
-const camera=new THREE.PerspectiveCamera(45,innerWidth/innerHeight,.02,60);camera.position.set(0,1.55,3.1);
-const controls=new OrbitControls(camera,canvas);controls.target.set(0,.6,0);controls.enableDamping=true;controls.minDistance=1.2;controls.maxDistance=6;controls.maxPolarAngle=Math.PI*.49;controls.update();
-const hemi=new THREE.HemisphereLight(0xffffff,0x40382f,.6);scene.add(hemi);
-const sun=new THREE.DirectionalLight(0xfff4e8,1.6);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0004;sun.shadow.normalBias=.02;
-Object.assign(sun.shadow.camera,{left:-1.8,right:1.8,top:1.8,bottom:-1.8,near:.1,far:10});sun.position.set(1.2,3.2,2);scene.add(sun,sun.target);
-const floorShadow=new THREE.Mesh(new THREE.PlaneGeometry(5,5),new THREE.ShadowMaterial({opacity:.4}));floorShadow.rotation.x=-Math.PI/2;floorShadow.position.y=.002;floorShadow.receiveShadow=true;
-// preview floor (not in AR)
-const stageFloor=new THREE.Mesh(new THREE.CircleGeometry(3,64),new THREE.MeshStandardMaterial({color:0x1a1a1f,roughness:.9}));stageFloor.rotation.x=-Math.PI/2;stageFloor.receiveShadow=true;scene.add(stageFloor);
-scene.background=new THREE.Color(0x0d0d10);
+scene.environment=new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(),.04).texture;
+const cam=new THREE.PerspectiveCamera(50,16/9,.05,30);
+const NEAR=cam.near,FAR=cam.far;
+scene.add(new THREE.HemisphereLight(0xffffff,0x40382f,.55));
+const sun=new THREE.DirectionalLight(0xfff2e4,1.6);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0004;sun.shadow.normalBias=.02;
+Object.assign(sun.shadow.camera,{left:-1.6,right:1.6,top:1.6,bottom:-1.6,near:.1,far:10});scene.add(sun,sun.target);
+const floorShadow=new THREE.Mesh(new THREE.PlaneGeometry(4,4),new THREE.ShadowMaterial({opacity:.42}));floorShadow.rotation.x=-Math.PI/2;floorShadow.position.y=.003;floorShadow.receiveShadow=true;
+const kitRoot=new THREE.Group(),kitOffset=new THREE.Group(),kitInner=new THREE.Group();
+scene.add(kitRoot);kitRoot.add(kitOffset,floorShadow);kitOffset.add(kitInner);kitRoot.visible=false;
+kitInner.rotation.y=-Math.atan2(.703,.711);kitInner.scale.setScalar(UNIT); // the kick's front head faces +z
 
-// kitRoot = where the kit stands on the floor; kitYaw = your turning; kitOffset centres the model; kitInner = Blender → metres
-const kitRoot=new THREE.Group(),kitYaw=new THREE.Group(),kitOffset=new THREE.Group(),kitInner=new THREE.Group();
-scene.add(kitRoot);kitRoot.add(kitYaw);kitYaw.add(kitOffset);kitOffset.add(kitInner);kitRoot.add(floorShadow);
-const UNIT=.18; // metres per Blender unit: a 22–24" kick, 14" snare, crash about 1.1 m off the floor
-kitInner.rotation.y=-Math.atan2(.703,.711);kitInner.scale.setScalar(UNIT); // kick's front head faces +Z
-let info=null;
+// the camera picture, drawn behind everything
+let vidTex=new THREE.DataTexture(new Uint8Array([0,0,0,255]),1,1);vidTex.needsUpdate=true; // replaced by the camera once it starts
+const quad=new THREE.PlaneGeometry(2,2);
+const bg=new THREE.Mesh(quad,new THREE.ShaderMaterial({uniforms:{vid:{value:vidTex}},depthTest:false,depthWrite:false,toneMapped:false,
+ vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,1.,1.);}',
+ fragmentShader:'uniform sampler2D vid;varying vec2 vUv;void main(){gl_FragColor=vec4(texture2D(vid,vUv).rgb,1.);}'}));
+bg.frustumCulled=false;bg.renderOrder=-10;scene.add(bg);
+// you, cut out of the camera picture with a depth for every part of your body and your sticks,
+// drawn over any part of the kit that is further from the camera than you are
+let segTex=null,depthTex=null,depthData=null,DW=256,DH=144;
+function makeSeg(w,h){if(segTex)segTex.dispose();const d=new Uint8Array(w*h);segTex=new THREE.DataTexture(d,w,h,THREE.RedFormat);segTex.minFilter=segTex.magFilter=THREE.LinearFilter;segTex.needsUpdate=true;if(me)me.material.uniforms.seg.value=segTex;return d}
+function makeDepth(w,h){if(depthTex)depthTex.dispose();DW=w;DH=h;depthData=new Float32Array(w*h*4);depthTex=new THREE.DataTexture(depthData,w,h,THREE.RGBAFormat,THREE.FloatType);depthTex.minFilter=depthTex.magFilter=THREE.NearestFilter;depthTex.needsUpdate=true;if(me)me.material.uniforms.dep.value=depthTex}
+let me=null;let segBytes=makeSeg(2,2);makeDepth(256,144);
+me=new THREE.Mesh(quad,new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,uniforms:{vid:{value:vidTex},seg:{value:segTex},dep:{value:depthTex},nearP:{value:NEAR},farP:{value:FAR},on:{value:0}},depthTest:true,depthWrite:false,toneMapped:false,
+ vertexShader:'out vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}',
+ fragmentShader:`precision highp float;uniform sampler2D vid,seg,dep;uniform float nearP,farP,on;in vec2 vUv;out vec4 col;
+ void main(){if(on<.5)discard;vec4 d=texture(dep,vUv);float a=max(texture(seg,vUv).r,d.g);if(a<.5||d.r<=0.)discard;
+ float z=d.r;float ndc=(farP+nearP)/(farP-nearP)-(2.*farP*nearP)/((farP-nearP)*z);gl_FragDepth=ndc*.5+.5;col=vec4(texture(vid,vUv).rgb,1.);}`}));
+me.frustumCulled=false;me.renderOrder=10;scene.add(me);
+
+/* ---------- the kit ---------- */
+let info=null,kitReady=false;
 const keyName=s=>s.replace(/[^a-z0-9]/gi,'').toLowerCase();
 function findNode(root,name){const k=keyName(name);let hit=null;root.traverse(o=>{if(!hit&&keyName(o.name)===k)hit=o});return hit}
 // a drum's head material covers both heads: split its points in two and keep the upper one, the head you strike
@@ -140,15 +203,15 @@ function topHead(node){
  for(const p of pts)if(p.distanceToSquared(top)<=p.distanceToSquared(other))r=Math.max(r,p.distanceTo(top));
  return{c:top,r};
 }
-const colliders=[];
 new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('kit.glb',gltf=>{
  const model=gltf.scene;kitInner.add(model);
  model.traverse(o=>{if(!o.isMesh)return;o.castShadow=true;o.receiveShadow=true;const m=o.material;if(!m)return;if(m.transparent)m.depthWrite=false;
-  if(/genomskinlig/i.test(m.name)&&m.map){m.map.wrapS=m.map.wrapT=THREE.RepeatWrapping;m.map.repeat.set(-1,-1);m.map.offset.set(1,1);m.map.needsUpdate=true} // the model’s logo decals are upside down
+  if(/genomskinlig/i.test(m.name)&&m.map){m.map.wrapS=m.map.wrapT=THREE.RepeatWrapping;m.map.repeat.set(1,-1);m.map.offset.set(0,1);m.map.needsUpdate=true}
   if(/symbal|hihat/i.test(m.name)){m.side=THREE.DoubleSide;m.metalness=.45;m.roughness=.32;m.envMapIntensity=1.5;if(m.map){m.emissiveMap=m.map;m.emissive=new THREE.Color(0x6b5634);m.emissiveIntensity=.45}}});
  kitRoot.updateMatrixWorld(true);
- const all=new THREE.Box3().setFromObject(model),ctr=all.getCenter(new THREE.Vector3());
- kitOffset.position.set(-ctr.x,-all.min.y,-ctr.z);kitRoot.updateMatrixWorld(true);
+ const all=new THREE.Box3().setFromObject(model);
+ kitOffset.position.set(-SEAT.x,-all.min.y,-SEAT.z); // the seat is at kitRoot's origin, on the floor
+ kitRoot.updateMatrixWorld(true);
  const pieces={};
  for(const id in NODE){
   const node=findNode(model,NODE[id]);if(!node)continue;
@@ -156,295 +219,427 @@ new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('kit.glb',gltf=>{
   let c=box.getCenter(new THREE.Vector3()),r=id==='kick'?s.y/2:Math.max(s.x,s.z)/2;
   if(!CYMS.has(id)&&id!=='kick'){const h=topHead(node);if(h){c=h.c;r=h.r}}
   const pivot=new THREE.Group();node.parent.add(pivot);pivot.position.copy(node.parent.worldToLocal(c.clone()));pivot.attach(node);
-  // an invisible, slightly generous target for taps
-  const col=new THREE.Mesh(id==='kick'?new THREE.SphereGeometry(r*1.05,16,12):new THREE.CylinderGeometry(r*1.12,r*1.12,CYMS.has(id)?.06:.12,24),new THREE.MeshBasicMaterial({visible:false}));
-  col.position.copy(kitYaw.worldToLocal(c.clone()));col.userData.id=id;kitYaw.add(col);colliders.push(col);
-  pieces[id]={id,node,pivot,c,r,cym:CYMS.has(id),anim:null};
+  pieces[id]={id,node,pivot,r,cym:CYMS.has(id),anim:null};
  }
- info={pieces};
- applyScale();
- setupHome();
-},undefined,e=>{$('#note').textContent='The kit failed to load: '+(e.message||e)});
+ info={pieces};kitReady=true;
+ $('#go').disabled=false;$('#go').textContent='Start';
+ if(body&&stream)placeKit();
+},undefined,e=>{$('#err').textContent='The kit failed to load: '+(e.message||e)});
 
-/* ---------- sound: synthesised, so a hit plays instantly ---------- */
-let ac=null,master=null,noiseBuf=null;
+/* ---------- camera geometry ---------- */
+let VW=1280,VH=720; // camera picture size
+const lens=()=>{const tH=Math.tan(settings.fov*Math.PI/360),tV=tH*VH/VW;return{tH,tV,fx:.5/tH,fy:.5/tV}};
+function setCam(){const{tV}=lens();cam.fov=2*Math.atan(tV)*180/Math.PI;cam.aspect=VW/VH;cam.updateProjectionMatrix()}
+// a point in the picture (u right, v down, 0..1, not mirrored) at a distance in metres → camera space
+function unproject(u,v,d){const{fx,fy}=lens();return new THREE.Vector3((u-.5)/fx*d,-(v-.5)/fy*d,-d)}
+function layout(){
+ const w=innerWidth,h=innerHeight,a=VW/VH;let sw=w,sh=w/a;if(sh>h){sh=h;sw=h*a}
+ stage.style.width=sw+'px';stage.style.height=sh+'px';
+ const dpr=Math.min(devicePixelRatio||1,isPhone?1.5:2);renderer.setPixelRatio(dpr);renderer.setSize(sw,sh,false);
+ ov.width=Math.round(sw*dpr);ov.height=Math.round(sh*dpr);setCam();
+}
+addEventListener('resize',layout);
+
+/* ---------- body fit: where you sit decides where the kit stands ---------- */
+let body=store.get('body',null); // {D, hip:[x,y,z], floorY} in camera space, metres
+function placeKit(){
+ if(!info||!body)return;
+ const h=new THREE.Vector3(...body.hip);
+ kitRoot.position.set(h.x+settings.side,body.floorY+settings.hgt,h.z-settings.dist);
+ kitRoot.rotation.y=Math.atan2(-kitRoot.position.x,-kitRoot.position.z); // the kit faces the camera and you sit behind it
+ kitRoot.scale.setScalar(settings.size);
+ sun.position.copy(kitRoot.position).add(new THREE.Vector3(.9,3.2,1.8));sun.target.position.copy(kitRoot.position);
+ kitRoot.visible=true;scene.updateMatrixWorld(true);renderer.shadowMap.needsUpdate=true;
+}
+function fitFrom(samples){
+ const avg=(arr,i)=>{const ok=arr.filter(f=>f[i]&&f[i].v>.5);if(ok.length<Math.max(3,arr.length*.4))return null;const s={x:0,y:0,z:0};ok.forEach(f=>{s.x+=f[i].x;s.y+=f[i].y;s.z+=f[i].z});return{x:s.x/ok.length,y:s.y/ok.length,z:s.z/ok.length}};
+ const L=i=>avg(samples.map(s=>s.L),i),Wl=i=>avg(samples.map(s=>s.W),i);
+ if([11,12,23,24].some(i=>!L(i)||!Wl(i)))return{err:'I need to see your shoulders and hips. Sit facing the camera with your whole body in view.'};
+ const{fx,fy}=lens();
+ // distance: real body sizes in metres (from the body tracker) against their size in the picture
+ let num=0,den=0;
+ for(const[a,b]of[[11,12],[23,24],[11,23],[12,24]]){const la=L(a),lb=L(b),wa=Wl(a),wb=Wl(b);
+  num+=Math.hypot(wa.x-wb.x,wa.y-wb.y);den+=Math.hypot((la.x-lb.x)/fx,(la.y-lb.y)/fy)}
+ const D=Math.max(.8,Math.min(6,num/den));
+ const hm={x:(L(23).x+L(24).x)/2,y:(L(23).y+L(24).y)/2},hip=unproject(hm.x,hm.y,D);
+ let floorY,how;
+ const pts=ids=>ids.map(i=>({l:L(i),w:Wl(i)})).filter(o=>o.l&&o.w&&o.l.y<.99);
+ const heels=pts([29,30]),knees=pts([25,26]);
+ if(heels.length){floorY=Math.min(...heels.map(o=>unproject(o.l.x,o.l.y,D+o.w.z).y))-.03;how='I found your floor at your heels.'}
+ else if(knees.length){floorY=Math.min(...knees.map(o=>unproject(o.l.x,o.l.y,D+o.w.z).y))-.5;how='Your feet are out of view, so I placed the floor from your knees. Move the camera back for a better fit.'}
+ else{floorY=hip.y-.55;how='Your legs are out of view, so I guessed the floor from your hips. Move the camera back so I can see your feet.'}
+ return{body:{D,hip:[hip.x,hip.y,hip.z],floorY},how};
+}
+
+/* ---------- sound: a recorded acoustic kit (Virtuosity Drums, CC0) ---------- */
+let ac=null,master=null,samplesReady=false;const buf={};
+const SAMPLES={kick:4,snare:5,hhc:4,hhh:2,hho:2,hhp:2,htom:3,ltom:3,crash:3,fcrash:2,ride:3,bell:1};
+const VOICE={kick:['kick',1],snare:['snare',1],tom1:['htom',1.07],tom2:['htom',.93],tom3:['ltom',1.12],floor:['ltom',.94],crash:['crash',1],crash2:['fcrash',1],ride:['ride',1]};
 function initAudio(){
  if(ac){ac.resume();return}
  ac=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});
- master=ac.createGain();master.gain.value=.9;
- const comp=ac.createDynamicsCompressor();comp.threshold.value=-12;comp.ratio.value=4;master.connect(comp);comp.connect(ac.destination);
- noiseBuf=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate);const ch=noiseBuf.getChannelData(0);for(let i=0;i<ch.length;i++)ch[i]=Math.random()*2-1;
+ master=ac.createGain();master.gain.value=settings.vol;const comp=ac.createDynamicsCompressor();comp.threshold.value=-10;comp.ratio.value=3;master.connect(comp);comp.connect(ac.destination);
 }
-function env(t,peak,dec,att=.001){const n=ac.createGain();n.gain.setValueAtTime(0,t);n.gain.linearRampToValueAtTime(peak,t+att);n.gain.exponentialRampToValueAtTime(.0001,t+dec);n.connect(master);return n}
-function filt(type,f,q,dest){const n=ac.createBiquadFilter();n.type=type;n.frequency.value=f;if(q)n.Q.value=q;n.connect(dest);return n}
-function noise(t,dur,dest){const s=ac.createBufferSource();s.buffer=noiseBuf;s.connect(dest);s.start(t,Math.random()*1.4);s.stop(t+dur)}
-function osc(type,f,t,dur,dest){const o=ac.createOscillator();o.type=type;o.frequency.setValueAtTime(f,t);o.connect(dest);o.start(t);o.stop(t+dur);return o}
-function metal(t,dur,dest){const m=ac.createGain();m.gain.value=.22;m.connect(dest);[2,3,4.16,5.43,6.79,8.21].forEach(r=>osc('square',41*r,t,dur,m))}
-const SYN={
- kick(t,v){const o=osc('sine',160,t,.5,env(t,1.3*v,.45));o.frequency.exponentialRampToValueAtTime(42,t+.13);noise(t,.03,filt('lowpass',3000,0,env(t,.45*v,.02)))},
- snare(t,v){noise(t,.25,filt('highpass',1300,0,env(t,.85*v,.2)));const o=osc('triangle',190,t,.15,env(t,.6*v,.1));o.frequency.exponentialRampToValueAtTime(140,t+.08)},
- hat(t,v){const d=.07,e=env(t,.5*v,d),hp=filt('highpass',7000,0,e);metal(t,d+.02,filt('bandpass',10000,.8,hp));noise(t,d,hp)},
- tom(t,v,f,d){const o=osc('sine',f,t,d+.05,env(t,.95*v,d));o.frequency.exponentialRampToValueAtTime(f*.6,t+d*.8);noise(t,.05,filt('lowpass',2500,0,env(t,.15*v,.05)))},
- crash(t,v,hp=4200,d=1.8){noise(t,d,filt('highpass',hp,0,env(t,.5*v,d,.002)));metal(t,d*.8,filt('highpass',hp+1800,0,env(t,.3*v,d*.75)))},
- ride(t,v){metal(t,1.2,filt('bandpass',8500,1.2,env(t,.7*v,1.2)));noise(t,.4,filt('highpass',9000,0,env(t,.12*v,.35)));const b=env(t,.1*v,.6);osc('sine',2600,t,.7,b);osc('sine',3900,t,.7,b)},
- click(t,acc){osc('sine',acc?1700:1150,t,.06,env(t,acc?.55:.3,.05))}
-};
-function play(id,v=.85){
- if(!ac)return;const t=ac.currentTime;v=Math.max(.15,Math.min(1,v));
- ({kick:()=>SYN.kick(t,v),snare:()=>SYN.snare(t,v),hihat:()=>SYN.hat(t,v),tom1:()=>SYN.tom(t,v,260,.32),tom2:()=>SYN.tom(t,v,205,.38),tom3:()=>SYN.tom(t,v,165,.45),floor:()=>SYN.tom(t,v,110,.6),crash:()=>SYN.crash(t,v),crash2:()=>SYN.crash(t,v,5200,1.4),ride:()=>SYN.ride(t,v)})[id]?.();
+async function loadSamples(){
+ const jobs=[];
+ for(const k in SAMPLES){buf[k]=[];for(let i=1;i<=SAMPLES[k];i++)jobs.push(fetch(`sounds/${k}_${i}.mp3`).then(r=>r.arrayBuffer()).then(a=>new Promise((res,rej)=>ac.decodeAudioData(a,res,rej))).then(b=>{buf[k][i-1]=b}))}
+ await Promise.all(jobs);samplesReady=true;
 }
-function hit(id,v){play(id,v);const p=info&&info.pieces[id];if(p)p.anim={t:0,v:Math.min(1,v)}}
+const openVoices=[];
+function voice(name,v,rate=1,when){
+ const layers=buf[name];if(!layers||!layers.length)return null;
+ const idx=Math.min(layers.length-1,Math.max(0,Math.round(v*(layers.length-1)+(Math.random()-.5)*.6)));
+ const s=ac.createBufferSource();s.buffer=layers[idx];s.playbackRate.value=rate*(1+(Math.random()-.5)*.012);
+ const gn=ac.createGain();gn.gain.value=.45+.55*v;s.connect(gn);gn.connect(master);s.start(when||0);return{s,gn};
+}
+let hatOpen=0; // 0 closed … 1 fully open, from your left foot
+function play(id,v=.8){
+ if(!ac||!samplesReady)return;v=Math.max(.1,Math.min(1,v));
+ if(id==='hihat'){const k=hatOpen>.6?'hho':hatOpen>.25?'hhh':'hhc';const vo=voice(k,v);if(vo&&k!=='hhc')openVoices.push(vo);return}
+ if(id==='hhpedal'){chokeHat();voice('hhp',v);return}
+ const[k,rate]=VOICE[id];voice(k,v,rate);
+}
+function chokeHat(){if(!ac)return;const t=ac.currentTime;while(openVoices.length){const o=openVoices.pop();try{o.gn.gain.setTargetAtTime(0,t,.03);o.s.stop(t+.3)}catch(e){}}}
+const latencyComp=()=>1.5/Math.max(15,fps||30)+.04; // camera frame time and processing
+function hit(id,v,src){
+ play(id,v);const pid=id==='hhpedal'?'hihat':id,p=info&&info.pieces[pid];if(p&&id!=='hhpedal')p.anim={t:0,v:Math.min(1,v)};
+ if(ac)judge(pid,ac.currentTime-(src==='key'?.02:latencyComp()));
+}
+
+/* ---------- camera ---------- */
+const video=document.createElement('video');video.playsInline=true;video.muted=true;video.setAttribute('playsinline','');
+let stream=null,fps=0,lastFrameT=0;
+function camError(e){
+ const n=e&&e.name,m=(e&&e.message)||'';
+ if(!window.isSecureContext)return'<b>Open this from the https:// link</b>, not a file or an http address.';
+ if(n==='NotAllowedError')return'<b>The camera is blocked for this page.</b> Allow camera access in the browser’s settings for this site, then press Start again.';
+ if(n==='NotFoundError'||n==='OverconstrainedError')return'<b>No front camera was found.</b>';
+ if(n==='NotReadableError'||n==='AbortError')return'<b>Another app is using the camera.</b> Close it and press Start again.';
+ return'<b>Couldn’t open the camera</b> ('+(n||'error')+': '+m+').';
+}
+async function startCam(){
+ stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'user',width:{ideal:1280},height:{ideal:720},frameRate:{ideal:60}}});
+ video.srcObject=stream;await video.play();VW=video.videoWidth||1280;VH=video.videoHeight||720;layout();
+ vidTex=new THREE.VideoTexture(video);vidTex.colorSpace=THREE.NoColorSpace;vidTex.minFilter=vidTex.magFilter=THREE.LinearFilter;vidTex.generateMipmaps=false;
+ bg.material.uniforms.vid.value=vidTex;me.material.uniforms.vid.value=vidTex;
+ if(video.requestVideoFrameCallback){const cb=()=>{onFrame(performance.now());video.requestVideoFrameCallback(cb)};video.requestVideoFrameCallback(cb)}
+ else{let lt=-1;const poll=()=>{if(video.currentTime!==lt){lt=video.currentTime;onFrame(performance.now())}requestAnimationFrame(poll)};poll()}
+}
+
+/* ---------- each camera frame: your body, your sticks, your feet ---------- */
+const PROC=document.createElement('canvas');const pctx=PROC.getContext('2d',{willReadFrequently:true});
+let PW=640,PH=360,pose=null,poseReady=false,last=null; // last: {L: picture landmarks, W: metric landmarks}
+async function loadPose(){
+ const V=await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+ const fs=await V.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+ const opts=d=>({baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task',delegate:d},runningMode:'VIDEO',numPoses:1,outputSegmentationMasks:true,minPoseDetectionConfidence:.5,minTrackingConfidence:.5});
+ try{pose=await V.PoseLandmarker.createFromOptions(fs,opts('GPU'))}catch(e){pose=await V.PoseLandmarker.createFromOptions(fs,opts('CPU'))}
+ poseReady=true;
+}
+function onFrame(now){
+ if(lastFrameT){const d=now-lastFrameT;if(d>1)fps=fps?fps*.9+100/d:1000/d}lastFrameT=now;
+ if(VW>=VH){PW=640;PH=Math.round(640*VH/VW)}else{PH=640;PW=Math.round(640*VW/VH)}
+ if(PROC.width!==PW||PROC.height!==PH){PROC.width=PW;PROC.height=PH}
+ pctx.drawImage(video,0,0,PW,PH);
+ const img=pctx.getImageData(0,0,PW,PH).data;
+ if(cal.sample){cal.sample=false;finishCal(img)}
+ if(poseReady){
+  let r=null;try{r=pose.detectForVideo(PROC,now)}catch(e){}
+  if(r&&r.landmarks&&r.landmarks[0]){
+   last={L:r.landmarks[0].map(l=>({x:l.x,y:l.y,z:l.z,v:l.visibility??1})),W:r.worldLandmarks[0].map(l=>({x:l.x,y:l.y,z:l.z,v:l.visibility??1}))};
+   const m=r.segmentationMasks&&r.segmentationMasks[0];
+   if(m){const f=m.getAsFloat32Array();if(segBytes.length!==f.length)segBytes=makeSeg(m.width,m.height);for(let i=0;i<f.length;i++)segBytes[i]=f[i]*255;segTex.needsUpdate=true}
+   if(fit.active)fit.samples.push({L:last.L,W:last.W});
+  }else last=null;
+  if(r&&r.segmentationMasks)r.segmentationMasks.forEach(m=>m.close());
+ }
+ const tips=trackColours(img);
+ if(!fit.active&&!cal.active&&body)strokes(tips,now);
+ if(last&&body&&!fit.active)feet(now);
+ buildDepth();
+}
+
+/* ---------- your sticks: the coloured bands near the tips ---------- */
+const prepP=p=>({...p,minS:Math.max(.22,p.s*.5),minV:Math.max(40,p.v*255*.4)});
+let profs=store.get('profs',[]).map(prepP);
+const hueOf=(r,g,b,mx,c)=>60*(mx===r?((g-b)/c+6)%6:mx===g?(b-r)/c+2:(r-g)/c+4);
+const STEP=3;let MW=0,MH=0,M=null,LAB=null,STK=null;
+function trackColours(px){
+ if(!profs.length)return[];
+ MW=Math.floor(PW/STEP);MH=Math.floor(PH/STEP);const n=MW*MH;
+ if(!M||M.length<n){M=new Uint8Array(n);LAB=new Int32Array(n);STK=new Int32Array(n)}
+ const tol=settings.tol;
+ for(let y=0,j=0;y<MH;y++)for(let x=0;x<MW;x++,j++){const i=((y*STEP)*PW+x*STEP)*4,r=px[i],g=px[i+1],b=px[i+2],mx=Math.max(r,g,b),c=mx-Math.min(r,g,b);let ok=0;
+  if(c>10){const s=c/mx,h=hueOf(r,g,b,mx,c);for(let k=0;k<profs.length;k++){const p=profs[k];if(s<p.minS||mx<p.minV)continue;let dh=Math.abs(h-p.h);if(dh>180)dh=360-dh;if(dh<=tol){ok=k+1;break}}}M[j]=ok}
+ LAB.fill(0,0,n);const blobs=[];let nl=0;
+ for(let j=0;j<n;j++){if(!M[j]||LAB[j])continue;const col=M[j];nl++;let sp=0,c=0,ax=0,ay=0;STK[sp++]=j;LAB[j]=nl;
+  while(sp){const q=STK[--sp],x=q%MW,y=(q-x)/MW;c++;ax+=x;ay+=y;
+   if(x>0&&M[q-1]===col&&!LAB[q-1]){LAB[q-1]=nl;STK[sp++]=q-1}if(x<MW-1&&M[q+1]===col&&!LAB[q+1]){LAB[q+1]=nl;STK[sp++]=q+1}
+   if(y>0&&M[q-MW]===col&&!LAB[q-MW]){LAB[q-MW]=nl;STK[sp++]=q-MW}if(y<MH-1&&M[q+MW]===col&&!LAB[q+MW]){LAB[q+MW]=nl;STK[sp++]=q+MW}}
+  if(c>=2)blobs.push({u:(ax/c+.5)/MW,v:(ay/c+.5)/MH,n:c,col})}
+ blobs.sort((a,b)=>b.n-a.n);
+ // two colours: one per stick; one colour: the two biggest spots
+ if(profs.length>=2){const out=[];for(const col of[1,2]){const b=blobs.find(o=>o.col===col);if(b)out.push(b)}return out}
+ return blobs.slice(0,2);
+}
+const cal={active:false,until:0,sample:false},CAL=[{u:.38,v:.45},{u:.62,v:.45}],CALR=.05;
+function startCal(){cal.active=true;cal.until=performance.now()+4000;toast('Hold one stick’s band inside each circle and keep still…',4200);$('#setupTip').classList.add('hide')}
+function finishCal(px){
+ const found=[];
+ for(const c of CAL){const cx=c.u*PW,cy=c.v*PH,rr=CALR*PW,bins=new Float32Array(24),list=[];
+  for(let y=Math.max(0,Math.floor(cy-rr));y<=Math.min(PH-1,cy+rr);y++)for(let x=Math.max(0,Math.floor(cx-rr));x<=Math.min(PW-1,cx+rr);x++){
+   if((x-cx)**2+(y-cy)**2>rr*rr)continue;const i=(y*PW+x)*4,r=px[i],g=px[i+1],b=px[i+2],mx=Math.max(r,g,b),cc=mx-Math.min(r,g,b);
+   if(mx<45||cc<20||cc/mx<.28)continue;const h=hueOf(r,g,b,mx,cc),bi=Math.floor(h/15)%24;bins[bi]+=cc/mx;list.push({h,s:cc/mx,v:mx/255,bi})}
+  let best=-1,bw=0;bins.forEach((w,i)=>{const t=w+.5*(bins[(i+23)%24]+bins[(i+1)%24]);if(t>bw){bw=t;best=i}});
+  const sel=list.filter(p=>{const d=Math.abs(p.bi-best);return Math.min(d,24-d)<=1});if(sel.length<6)continue;
+  let vx=0,vy=0,s=0,v=0;sel.forEach(p=>{vx+=Math.cos(p.h*Math.PI/180);vy+=Math.sin(p.h*Math.PI/180);s+=p.s;v+=p.v});
+  let h=Math.atan2(vy,vx)*180/Math.PI;if(h<0)h+=360;found.push({h:Math.round(h),s:s/sel.length,v:v/sel.length})}
+ if(found.length===2){let d=Math.abs(found[0].h-found[1].h);d=Math.min(d,360-d);if(d<20)found.pop()} // the same colour on both sticks
+ if(!found.length){toast('I couldn’t see the bands. Turn on more light, hold the bands right inside the circles, and press Calibrate sticks again.',6500);return}
+ profs=found.map(prepP);store.set('profs',found);
+ toast(found.length===2?'Got both sticks, each by its own colour. Play!':'Got your sticks. Play!',3500);
+}
+
+/* ---------- strokes: a stick sounds the drum it comes down on ---------- */
+let zones=[],kickZone=null;
+const _v=new THREE.Vector3(),_a=new THREE.Vector3();
+function updateZones(){
+ if(!info||!body)return;const nz=[];const{fx,fy}=lens();
+ for(const id in info.pieces){const p=info.pieces[id];p.pivot.getWorldPosition(_v);const rw=p.r*settings.size,d=-_v.z;if(d<.2)continue;
+  _a.copy(_v).project(cam);
+  // vh: half the height of the head as the camera sees it (it looks more open the further below the camera it is)
+  const z={id,u:(_a.x+1)/2,v:(1-_a.y)/2,hw:rw*fx/d,vh:Math.max(.006,rw*fy/d*Math.min(1,Math.abs(_v.y)/d)),vpm:fy/d};
+  if(id==='kick')kickZone=z;else nz.push(z)}
+ zones=nz;
+}
+const mkS=()=>({on:false,u:0,v:0,vy:0,peak:0,t:0,seen:0,armed:{},pend:null,done:false});
+const sticks=[mkS(),mkS()];
+function strokes(B,now){
+ const as=[null,null];
+ if(profs.length>=2){for(const b of B)as[b.col-1]=b}
+ else{const cost=(s,b,i)=>s.on?Math.hypot(s.u-b.u,s.v-b.v):1+(i?b.u:1-b.u)*.1;
+  if(B.length===2){const c1=cost(sticks[0],B[0],0)+cost(sticks[1],B[1],1),c2=cost(sticks[0],B[1],0)+cost(sticks[1],B[0],1);as[0]=c1<=c2?B[0]:B[1];as[1]=c1<=c2?B[1]:B[0]}
+  else if(B.length===1){if(cost(sticks[0],B[0],0)<=cost(sticks[1],B[0],1))as[0]=B[0];else as[1]=B[0]}}
+ sticks.forEach((s,i)=>stick(s,as[i],now));
+}
+function stick(s,b,now){
+ if(!b){if(s.pend&&now-s.pend.t>50){fire(s.pend);s.pend=null;s.done=true}if(s.on&&now-s.seen>160){s.on=false;s.pend=null}return}
+ if(!s.on||Math.hypot(b.u-s.u,b.v-s.v)>.3){Object.assign(s,{on:true,u:b.u,v:b.v,vy:0,peak:0,t:now,seen:now,armed:{},pend:null,done:false});return}
+ const dt=Math.max(.008,(now-s.t)/1000),pv=s.v,u=s.u+(b.u-s.u)*.85,v=pv+(b.v-pv)*.85;
+ s.vy=s.vy*.25+((v-pv)/dt)*.75;Object.assign(s,{u,v,t:now,seen:now});
+ const vpmRef=lens().fy/Math.max(.8,(body?body.D:2)-.35);  // picture height per metre around your hands
+ const speed=s.vy/vpmRef,minSpeed=1.5-.12*settings.sens;    // the tip's downward speed in m/s
+ const cm=(z,c)=>c*.01*z.vpm,col=z=>Math.abs(u-z.u)<=z.hw*1.08;
+ for(const z of zones)if(s.armed[z.id]===false&&(v<z.v-cm(z,3)||Math.abs(u-z.u)>z.hw*1.4))s.armed[z.id]=true;
+ if(speed<-.25)s.done=false; // the stick is going back up: a new stroke can start
+ if(s.pend){const p=s.pend;if(v>p.z.v+cm(p.z,7))s.pend=null;else if(now-p.t>50||speed<p.speed*.35){fire(p);s.pend=null;s.done=true}}
+ if(speed>minSpeed)s.peak=Math.max(s.peak,speed);
+ const vp=v+Math.max(0,s.vy)*settings.look/1000;
+ if(!s.done&&!s.pend&&speed>minSpeed){
+  // the tip comes down through a drumhead or cymbal
+  for(let z of [...zones].sort((a,b)=>a.v-b.v)){
+   if(s.armed[z.id]===false||!col(z))continue;
+   if(pv<z.v&&vp>=z.v){
+    const near=zones.filter(o=>s.armed[o.id]!==false&&col(o)&&Math.abs(o.v-z.v)<cm(z,5)).sort((a,b)=>Math.abs(u-a.u)/a.hw-Math.abs(u-b.u)/b.hw);
+    if(near.length)z=near[0];
+    s.armed[z.id]=false;const h={z,v:Math.min(1,.25+(speed-minSpeed)/4),t:now,speed};
+    // another drum below in the same column: wait to see whether the stick stops here or carries on down
+    if(zones.some(o=>o!==z&&o.v>z.v+.01&&col(o)&&s.armed[o.id]!==false))s.pend=h;else{fire(h);s.done=true}break}}
+ }
+ // the stroke ends (the tip stops or turns) inside a drum's band: that drum
+ if(!s.done&&!s.pend&&s.peak>minSpeed&&speed<s.peak*.3){
+  let best=null,bd=1e9;for(const z of zones){if(s.armed[z.id]===false||!col(z))continue;const top=z.v-cm(z,4),bot=z.v+z.vh+cm(z,10);if(v>=top&&v<=bot){const dd=Math.abs(v-z.v)/z.vpm*100+Math.abs(u-z.u)/z.hw*3;if(dd<bd){bd=dd;best=z}}}
+  if(best){s.armed[best.id]=false;fire({z:best,v:Math.min(1,.25+(s.peak-minSpeed)/4)});s.done=true}
+  s.peak=0;
+ }
+ if(speed<.2&&!s.pend)s.peak=0;
+}
+function fire(h){hit(h.z.id,h.v,'cam')}
+
+/* ---------- your feet: right foot on the kick pedal, left foot on the hi-hat pedal ---------- */
+const foot={R:{},L:{},kneeR:{},lastKick:0,seen:0};
+function feet(now){
+ if(!settings.feet)return;
+ const vpm=lens().fy/Math.max(.8,body.D-.35),cm=c=>c*.01*vpm,P=last.L;foot.seen=now;
+ const track=(st,p,lift,onPress,onLevel)=>{
+  if(!p||p.v<.55||p.y>.99){st.ok=false;return}
+  const dt=st.ok?Math.max(.01,(now-st.t)/1000):0,vy=st.ok?(p.y-st.y)/dt:0;
+  st.rest=st.ok?Math.max(p.y,st.rest-cm(3)*dt):p.y; // how low the foot goes (pedal down), slowly forgetting
+  const up=(st.rest-p.y)/cm(lift);if(onLevel)onLevel(Math.max(0,Math.min(1,up)));
+  if(st.ok&&up>1)st.armed=true;
+  const yp=p.y+Math.max(0,vy)*settings.look/1000;
+  if(st.ok&&st.armed&&vy>0&&yp>=st.rest-cm(.8)){st.armed=false;onPress(vy/vpm)}
+  Object.assign(st,{ok:true,y:p.y,t:now});
+ };
+ const kick=sp=>{if(now-foot.lastKick>110){foot.lastKick=now;hit('kick',.4+sp/2.5,'foot')}};
+ track(foot.R,P[32],2.2,kick);      // right toe (heel-down playing)
+ track(foot.kneeR,P[26],1.8,kick);  // right knee (heel-up playing)
+ track(foot.L,P[31],2,sp=>{if(hatOpen>.35)hit('hhpedal',.4+sp/2.5,'foot')},lv=>{const was=hatOpen;hatOpen=lv;if(lv<.15&&was>=.15)chokeHat()});
+}
+
+/* ---------- your depth, so your hands and sticks pass in front of drums behind them ---------- */
+const BONES=[[11,12,.13],[23,24,.13],[11,23,.15],[12,24,.15],[11,13,.06],[13,15,.05],[12,14,.06],[14,16,.05],[15,19,.05],[16,20,.05],[15,17,.05],[16,18,.05],[23,25,.09],[25,27,.07],[24,26,.09],[26,28,.07],[27,31,.05],[28,32,.05],[29,31,.05],[30,32,.05],[0,11,.11],[0,12,.11]];
+function buildDepth(){
+ me.material.uniforms.on.value=(last&&body)?1:0;if(!last||!body)return;
+ const dh=Math.round(256*VH/VW);if(DW!==256||DH!==dh)makeDepth(256,dh);
+ const D=body.D,{fx}=lens(),L=last.L,Wd=last.W;
+ for(let i=0;i<depthData.length;i+=4){depthData[i]=D;depthData[i+1]=0}
+ const dep=i=>D+Wd[i].z;
+ const cap=(ax,ay,az,bx,by,bz,rm,isStick)=>{ // a capsule from a to b in the picture, depth az→bz, radius rm metres
+  const rp=rm*fx/Math.max(.3,Math.min(az,bz))*DW;
+  const Ax=ax*DW,Ay=ay*DH,Bx=bx*DW,By=by*DH,vx=Bx-Ax,vy=By-Ay,ll=vx*vx+vy*vy||1;
+  const x0=Math.max(0,Math.floor(Math.min(Ax,Bx)-rp)),x1=Math.min(DW-1,Math.ceil(Math.max(Ax,Bx)+rp)),y0=Math.max(0,Math.floor(Math.min(Ay,By)-rp)),y1=Math.min(DH-1,Math.ceil(Math.max(Ay,By)+rp));
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const t=Math.max(0,Math.min(1,((x-Ax)*vx+(y-Ay)*vy)/ll)),qx=Ax+vx*t-x,qy=Ay+vy*t-y;if(qx*qx+qy*qy>rp*rp)continue;
+   const k=(y*DW+x)*4;depthData[k]=Math.min(depthData[k],az+(bz-az)*t);if(isStick)depthData[k+1]=1}
+ };
+ for(const[a,b,r]of BONES){if(L[a].v<.3||L[b].v<.3)continue;cap(L[a].x,L[a].y,dep(a),L[b].x,L[b].y,dep(b),r,false)}
+ // each stick: from the hand holding it to the tracked band, and a little past it
+ for(const s of sticks){if(!s.on)continue;
+  let hi=-1,bd=1e9;for(const i of[19,20,15,16]){if(L[i].v<.3)continue;const d=Math.hypot(L[i].x-s.u,L[i].y-s.v);if(d<bd){bd=d;hi=i}}
+  if(hi<0||bd>.35)continue;const hz=dep(hi);
+  cap(L[hi].x,L[hi].y,hz,s.u+(s.u-L[hi].x)*.06,s.v+(s.v-L[hi].y)*.06,hz-.18,.016,true)}
+ depthTex.needsUpdate=true;
+}
+
+/* ---------- click, grooves and timing ---------- */
+const E8=[0,2,4,6,8,10,12,14];
+const GROOVES=[
+ {name:'Basic rock',n:{hihat:E8,snare:[4,12],kick:[0,8,10]}},
+ {name:'Four on the floor',n:{hihat:E8,snare:[4,12],kick:[0,4,8,12]}},
+ {name:'Crash into the groove',n:{crash:[0],hihat:E8.slice(1),snare:[4,12],kick:[0,8,10]}},
+ {name:'Half-time on the ride',n:{ride:E8,snare:[8],kick:[0,6,10]}},
+ {name:'Pop 16ths',n:{hihat:[...Array(16).keys()],snare:[4,12],kick:[0,6,8]}},
+ {name:'Single strokes on the snare',n:{snare:[...Array(16).keys()]}},
+ {name:'Around the toms',n:{snare:[0,2],tom1:[4,6],tom2:[8],tom3:[10],floor:[12,14],kick:[0]}}
+];
+let mode='free';const T={on:false,start:0,k:0};let notes=[],beatQ=[];
+const stepDur=()=>60/settings.bpm/4;
+function click(t,acc){const o=ac.createOscillator(),gn=ac.createGain();o.frequency.value=acc?1700:1150;gn.gain.setValueAtTime(0,t);gn.gain.linearRampToValueAtTime(acc?.4:.22,t+.001);gn.gain.exponentialRampToValueAtTime(.0001,t+.05);o.connect(gn);gn.connect(master);o.start(t);o.stop(t+.06)}
+function guideVoice(id,t){const k=id==='hihat'?'hhc':VOICE[id][0],rate=id==='hihat'?1:VOICE[id][1],layers=buf[k];if(!layers||!layers.length)return;const s=ac.createBufferSource();s.buffer=layers[Math.floor(layers.length/2)];s.playbackRate.value=rate;const gn=ac.createGain();gn.gain.value=.3;s.connect(gn);gn.connect(master);s.start(t)}
+setInterval(()=>{
+ if(!T.on||!ac)return;const ahead=ac.currentTime+.12,sd=stepDur();
+ while(T.start+T.k*sd<ahead){const k=T.k,t=T.start+k*sd;
+  if(k%4===0){const b=((k/4)%4+4)%4;beatQ.push({t,b});click(t,b===0)}
+  if(mode==='groove'&&k>=0){const p=GROOVES[settings.groove].n,s=k%16;for(const id in p)if(p[id].includes(s)){notes.push({id,t,done:false});if(settings.guide)guideVoice(id,t)}}
+  T.k++}
+},25);
+const st={good:0,ok:0,off:0,miss:0,streak:0,all:[]};
+function startT(){Object.assign(st,{good:0,ok:0,off:0,miss:0,streak:0,all:[]});notes=[];beatQ=[];const sd=stepDur();
+ if(mode==='groove'){T.k=-16;T.start=ac.currentTime+.2+16*sd}else{T.k=0;T.start=ac.currentTime+.2}T.on=true;
+ verdict('Ready','#fff',mode==='groove'?'One bar of count-in, then follow the rings.':'Play along with the click.');stats()}
+function stopT(){T.on=false;notes=[];beatQ=[]}
+function judge(id,t){
+ if(!T.on||mode==='free')return;
+ if(mode==='metro'){const per=stepDur()*2,rel=t-T.start;if(rel<-per)return;rate(rel-Math.round(rel/per)*per,id)}
+ else{let best=null,bd=.15;for(const n of notes){if(n.done||n.id!==id)continue;const d=Math.abs(t-n.t);if(d<bd){bd=d;best=n}}if(best){best.done=true;rate(t-best.t,id)}}
+ stats();
+}
+const COL={good:'#3ecf8e',early:'#5aa9ff',late:'#ffb347',miss:'#ff6b6b'};
+const labels={};
+function rate(off,id){const a=Math.abs(off)*1000,ms=Math.round(a);let big,col;
+ if(a<=35){big='Perfect';col=COL.good;st.good++;st.streak++}else if(a<=75){big='Good';col=off<0?COL.early:COL.late;st.ok++;st.streak++}else{big=off<0?'Early':'Late';col=off<0?COL.early:COL.late;st.off++;st.streak=0}
+ st.all.push(off*1000);if(st.all.length>24)st.all.shift();labels[id]={text:a<=35?'perfect':(off<0?'−':'+')+ms+' ms',col,t:performance.now()};
+ verdict(big,col,a<=35?`${NAMES[id]}, on the beat`:`${NAMES[id]}, ${ms} ms ${off<0?'early':'late'}`)}
+function verdict(b,c,d){$('#verdict').textContent=b;$('#verdict').style.color=c;$('#vdetail').textContent=d}
+function stats(){const n=st.good+st.ok+st.off+st.miss;$('#sAcc').textContent=n?Math.round((st.good+st.ok)/n*100)+'%':'–';const av=st.all.length?Math.round(st.all.reduce((a,b)=>a+b,0)/st.all.length):null;$('#sAvg').textContent=av===null?'–':(av>0?'+':'')+av;$('#sStreak').textContent=st.streak}
+function misses(at){for(const n of notes)if(!n.done&&at-n.t>.15){n.done=true;st.miss++;st.streak=0;labels[n.id]={text:'miss',col:COL.miss,t:performance.now()};verdict('Miss',COL.miss,NAMES[n.id]+' was missed');stats()}notes=notes.filter(n=>!n.done||at-n.t<1)}
+
+/* ---------- sitting down and fitting the kit ---------- */
+const fit={active:false,until:0,samples:[]};
+function startFit(){
+ fit.active=true;fit.samples=[];fit.until=performance.now()+3500;
+ $('#setupTip').classList.remove('hide');$('#tipText').textContent='Sit in your playing position: feet flat where the pedals go, sticks resting on your knees. Hold still.';
+}
+function endFit(){
+ fit.active=false;const r=fitFrom(fit.samples);$('#setupTip').classList.add('hide');
+ if(r.err){toast(r.err,5000);setTimeout(startFit,4500);return}
+ body=r.body;store.set('body',body);placeKit();
+ toast('Kit set up around you. '+r.how,6000);
+ if(!profs.length)setTimeout(startCal,2500);
+}
+
+/* ---------- drawing ---------- */
 function animate(dt){
  if(!info)return;
  for(const id in info.pieces){const p=info.pieces[id],a=p.anim;if(!a)continue;a.t+=dt;const t=a.t,v=a.v;
-  if(p.cym){const w=(id==='hihat'?.025:.07)*v*Math.exp(-t*3.2)*Math.sin(t*24);p.pivot.rotation.set(w,0,w*.6)}
-  else p.pivot.scale.setScalar(1+.018*v*Math.exp(-t*22)*Math.cos(t*60));
-  if(t>2.2){p.pivot.rotation.set(0,0,0);p.pivot.scale.setScalar(1);p.anim=null}}
+  if(p.cym){const w=(id==='hihat'?.02:.06)*v*Math.exp(-t*3)*Math.sin(t*22);p.pivot.rotation.set(w,0,w*.6)}
+  else p.pivot.scale.setScalar(1+.015*v*Math.exp(-t*22)*Math.cos(t*60));
+  if(t>2.4){p.pivot.rotation.set(0,0,0);p.pivot.scale.setScalar(1);p.anim=null}}
 }
-
-/* ---------- metronome ---------- */
-const metro={on:false,next:0,beat:0,q:[]};
-setInterval(()=>{if(!metro.on||!ac)return;const per=60/settings.bpm;while(metro.next<ac.currentTime+.12){SYN.click(metro.next,metro.beat%4===0);metro.q.push({t:metro.next,b:metro.beat%4});metro.next+=per;metro.beat++}},25);
-function showBeat(){if(!ac)return;let cur=null;while(metro.q.length&&metro.q[0].t<=ac.currentTime)cur=metro.q.shift();if(cur)document.querySelectorAll('#beat i').forEach((d,i)=>d.classList.toggle('on',i===cur.b))}
-
-/* ---------- tapping drums (works in the preview and in AR) ---------- */
-const ray=new THREE.Raycaster();
-function tapRay(origin,dir){ray.set(origin,dir);const h=ray.intersectObjects(colliders,false)[0];if(h)hit(h.object.userData.id,.85)}
-canvas.addEventListener('pointerdown',e=>{
- if(renderer.xr.isPresenting||!info)return;initAudio();
- const r=canvas.getBoundingClientRect(),p=new THREE.Vector2(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1);
- ray.setFromCamera(p,camera);const h=ray.intersectObjects(colliders,false)[0];if(h)hit(h.object.userData.id,.85);
-});
-
-/* ---------- home screen: what this device can do ---------- */
-const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-async function setupHome(){
- const btn=$('#arBtn');
- let ar=false;try{ar=!!(navigator.xr&&await navigator.xr.isSessionSupported('immersive-ar'))}catch(e){}
- if(ar){btn.disabled=false;btn.textContent='View in your room';$('#note').textContent='You’ll be asked to allow the camera. Move slowly so your phone can find the floor.'}
- else if(isIOS){btn.classList.add('hide');$('#iosAR').classList.remove('hide');$('#note').textContent='On iPad and iPhone the kit can be placed in your room to look at, but Apple doesn’t let web pages play it in AR. For playing, open this link in Chrome on an Android phone.'}
- else{btn.textContent='AR needs an Android phone';$('#note').textContent='Open this link in Chrome on an Android phone to place the kit in your room. Here you can turn the kit and tap the drums to hear them.'}
-}
-
-// Apple's AR viewer opens from a link with rel="ar" that holds an image
-$('#iosAR').onclick=()=>{const a=document.createElement('a');a.rel='ar';a.href='kit.usdz';a.appendChild(document.createElement('img'));document.body.appendChild(a);a.click();a.remove()};
-
-/* ---------- AR session ---------- */
-let session=null,refSpace=null,viewerSpace=null,hitSource=null,lastHit=null,anchor=null,placed=false,glBinding=null,camAccess=false,stickMode=false;
-const reticle=new THREE.Mesh(new THREE.RingGeometry(.11,.14,40).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.9}));
-reticle.matrixAutoUpdate=false;reticle.visible=false;scene.add(reticle);
-const xrLight=new XREstimatedLight(renderer);
-xrLight.addEventListener('estimationstart',()=>{scene.add(xrLight);if(xrLight.environment)scene.environment=xrLight.environment;hemi.intensity=.25});
-xrLight.addEventListener('estimationend',()=>{scene.remove(xrLight);scene.environment=roomEnv;hemi.intensity=.6});
-$('#arBtn').onclick=async()=>{
- initAudio();
- try{
-  session=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['hit-test'],optionalFeatures:['dom-overlay','anchors','light-estimation','camera-access'],domOverlay:{root:$('#xr')}});
- }catch(e){$('#note').textContent='Couldn’t start AR: '+e.message+'. Check that Google Play Services for AR is installed and up to date.';return}
- renderer.xr.setReferenceSpaceType('local');await renderer.xr.setSession(session);
- refSpace=renderer.xr.getReferenceSpace();viewerSpace=await session.requestReferenceSpace('viewer');
- hitSource=await session.requestHitTestSource({space:viewerSpace});
- camAccess=(session.enabledFeatures||[]).includes('camera-access');
- if(camAccess&&window.XRWebGLBinding)glBinding=new XRWebGLBinding(session,renderer.getContext());
- $('#xr').classList.remove('hide');$('#home').classList.add('hide');$('#hint').classList.add('hide');
- scene.background=null;stageFloor.visible=false;placed=false;kitRoot.visible=false;anchor=null;
- setUI();status('Move your phone slowly over the floor until a ring appears.');
- session.addEventListener('end',onEnd);
- session.addEventListener('selectstart',onSelect);
-};
-function onEnd(){
- session=null;hitSource=null;anchor=null;stickMode=false;metro.on=false;
- $('#xr').classList.add('hide');$('#home').classList.remove('hide');$('#hint').classList.remove('hide');
- scene.background=new THREE.Color(0x0d0d10);stageFloor.visible=true;reticle.visible=false;
- kitRoot.visible=true;kitRoot.position.set(0,0,0);kitRoot.quaternion.identity();kitYaw.rotation.set(0,0,0);
- camera.position.set(0,1.55,3.1);controls.target.set(0,.6,0);controls.update();
-}
-function status(t){$('#status').textContent=t}
-// taps on the buttons shouldn't also count as taps in the room
-$('#xr').addEventListener('beforexrselect',e=>{if(e.target.closest('button'))e.preventDefault()});
-function onSelect(e){
- if(!placed||e.inputSource.targetRayMode!=='screen')return;
- const pose=e.frame.getPose(e.inputSource.targetRaySpace,refSpace);if(!pose)return;
- const m=new THREE.Matrix4().fromArray(pose.transform.matrix),o=new THREE.Vector3().setFromMatrixPosition(m),d=new THREE.Vector3(0,0,-1).transformDirection(m);
- tapRay(o,d);
-}
-async function place(){
- if(!lastHit)return;
- const xrCam=renderer.xr.getCamera(),camPos=new THREE.Vector3().setFromMatrixPosition(xrCam.matrixWorld);
- const m=new THREE.Matrix4().fromArray(lastHit.getPose(refSpace).transform.matrix),p=new THREE.Vector3().setFromMatrixPosition(m);
- kitRoot.position.copy(p);kitRoot.quaternion.setFromAxisAngle(new THREE.Vector3(0,1,0),Math.atan2(camPos.x-p.x,camPos.z-p.z));
- anchor=null;
- if(lastHit.createAnchor){try{anchor=await lastHit.createAnchor()}catch(e){anchor=null}}
- if(anchor){anchor.ref={pos:p.clone(),q:kitRoot.quaternion.clone()}}
- kitRoot.visible=true;placed=true;reticle.visible=false;setUI();
- status('Tap any drum to play. Walk around it, or press Stick mode to play with your sticks.');
-}
-function setUI(){
- const ids=['turnGrp','sizeGrp','moveBtn','clickGrp','stickBtn'];
- $('#placeBtn').classList.toggle('hide',placed);
- for(const id of ids)$('#'+id).classList.toggle('hide',!placed);
- $('#stickBtn').classList.toggle('hide',!placed||!camAccess);
- $('#calBtn').classList.toggle('hide',!stickMode);
- $('#camPeek').classList.toggle('hide',!stickMode);
- $('#stickBtn').classList.toggle('on',stickMode);
- $('#beat').classList.toggle('hide',!metro.on);
-}
-$('#placeBtn').onclick=place;
-$('#moveBtn').onclick=()=>{$('#status').dataset.found='0';placed=false;anchor=null;kitRoot.visible=false;stickMode=false;setUI();status('Point at the floor where you want the kit, then press Place kit here.')};
-$('#exitBtn').onclick=()=>session&&session.end();
-$('#rotL').onclick=()=>{kitYaw.rotation.y+=Math.PI/12};
-$('#rotR').onclick=()=>{kitYaw.rotation.y-=Math.PI/12};
-$('#flipBtn').onclick=()=>{kitYaw.rotation.y+=Math.PI};
-function applyScale(){kitYaw.scale.setScalar(settings.scale);$('#sizeTxt').textContent=Math.round(settings.scale*100)+'%'}
-$('#smaller').onclick=()=>{settings.scale=Math.max(.6,+(settings.scale-.05).toFixed(2));applyScale();save()};
-$('#bigger').onclick=()=>{settings.scale=Math.min(1.4,+(settings.scale+.05).toFixed(2));applyScale();save()};
-$('#bpmTxt').textContent=settings.bpm;
-$('#clickBtn').onclick=()=>{metro.on=!metro.on;if(metro.on&&ac){metro.next=ac.currentTime+.1;metro.beat=0;metro.q=[]}$('#clickBtn').textContent=metro.on?'Click on':'Click off';$('#clickBtn').classList.toggle('on',metro.on);setUI()};
-$('#slower').onclick=()=>{settings.bpm=Math.max(40,settings.bpm-4);$('#bpmTxt').textContent=settings.bpm;save()};
-$('#faster').onclick=()=>{settings.bpm=Math.min(200,settings.bpm+4);$('#bpmTxt').textContent=settings.bpm;save()};
-$('#stickBtn').onclick=()=>{
- stickMode=!stickMode;setUI();
- status(stickMode?'Stand the phone so it looks at you over the kit, then press Calibrate sticks.':'Tap any drum to play.');
- if(stickMode&&!profs.length)setTimeout(startCal,400);
-};
-$('#calBtn').onclick=()=>startCal();
-
-/* ---------- stick mode: track the coloured bands on your sticks in the phone camera ---------- */
-const PW=128;let PH=72,pix=null,camFbo=null,camTexOut=null,camProg=null,camVao=null;
-const peek=$('#camPeek'),pctx=peek.getContext('2d');let peekImg=null;
-let profs=(store.get('arProfs',[])).map(p=>({...p,minS:Math.max(.22,p.s*.5),minV:Math.max(40,p.v*255*.4)}));
-const cal={active:false,until:0,sample:false},CAL=[{x:.35,y:.5},{x:.65,y:.5}],CALR=.07;
-function startCal(){cal.active=true;cal.until=performance.now()+3500;status('Hold one stick band inside each circle and keep still…')}
-function readCamera(gl,tex,w,h){
- const ph=Math.max(16,Math.round(PW*h/w));
- if(!camProg){
-  const vs=`#version 300 es\nout vec2 uv;void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);uv=p;gl_Position=vec4(p*2.-1.,0.,1.);}`;
-  const fs=`#version 300 es\nprecision mediump float;in vec2 uv;uniform sampler2D t;uniform float fl;out vec4 c;void main(){c=texture(t,vec2(uv.x,fl>.5?1.-uv.y:uv.y));}`;
-  const sh=(type,src)=>{const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);return s};
-  camProg=gl.createProgram();gl.attachShader(camProg,sh(gl.VERTEX_SHADER,vs));gl.attachShader(camProg,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(camProg);
-  camVao=gl.createVertexArray();
- }
- if(ph!==PH||!camFbo){
-  PH=ph;pix=new Uint8Array(PW*PH*4);peek.width=PW;peek.height=PH;peekImg=pctx.createImageData(PW,PH);
-  camTexOut=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,camTexOut);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,PW,PH,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
-  camFbo=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,camFbo);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,camTexOut,0);
- }
- gl.bindFramebuffer(gl.FRAMEBUFFER,camFbo);gl.viewport(0,0,PW,PH);gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.disable(gl.SCISSOR_TEST);
- gl.useProgram(camProg);gl.bindVertexArray(camVao);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);
- gl.uniform1i(gl.getUniformLocation(camProg,'t'),0);gl.uniform1f(gl.getUniformLocation(camProg,'fl'),settings.flipCam?1:0);
- gl.drawArrays(gl.TRIANGLES,0,3);gl.readPixels(0,0,PW,PH,gl.RGBA,gl.UNSIGNED_BYTE,pix);
- gl.bindVertexArray(null);renderer.resetState();
-}
-// pixel (x,y) with y going down the picture; readPixels rows start at the bottom
-const px=(x,y)=>((PH-1-y)*PW+x)*4;
-const hueOf=(r,g,b,mx,c)=>60*(mx===r?((g-b)/c+6)%6:mx===g?(b-r)/c+2:(r-g)/c+4);
-function finishCal(){
- const found=[];
- for(const c of CAL){
-  const cx=c.x*PW,cy=c.y*PH,rr=CALR*PW,bins=new Float32Array(24),list=[];
-  for(let y=Math.max(0,Math.floor(cy-rr));y<=Math.min(PH-1,cy+rr);y++)for(let x=Math.max(0,Math.floor(cx-rr));x<=Math.min(PW-1,cx+rr);x++){
-   if((x-cx)**2+(y-cy)**2>rr*rr)continue;const i=px(x,y),r=pix[i],g=pix[i+1],b=pix[i+2],mx=Math.max(r,g,b),cc=mx-Math.min(r,g,b);
-   if(mx<50||cc<20||cc/mx<.3)continue;const h=hueOf(r,g,b,mx,cc),bi=Math.floor(h/15)%24;bins[bi]+=cc/mx;list.push({h,s:cc/mx,v:mx/255,bi})}
-  let best=-1,bw=0;bins.forEach((w,i)=>{const t=w+.5*(bins[(i+23)%24]+bins[(i+1)%24]);if(t>bw){bw=t;best=i}});
-  const sel=list.filter(p=>{const d=Math.abs(p.bi-best);return Math.min(d,24-d)<=1});if(sel.length<4)continue;
-  let vx=0,vy=0,s=0,v=0;sel.forEach(p=>{vx+=Math.cos(p.h*Math.PI/180);vy+=Math.sin(p.h*Math.PI/180);s+=p.s;v+=p.v});
-  let h=Math.atan2(vy,vx)*180/Math.PI;if(h<0)h+=360;found.push({h:Math.round(h),s:s/sel.length,v:v/sel.length})}
- if(!found.length){status('I couldn’t see the bands. Add light, hold them inside the circles, and press Calibrate sticks again.');return}
- store.set('arProfs',found);profs=found.map(p=>({...p,minS:Math.max(.22,p.s*.5),minV:Math.max(40,p.v*255*.4)}));
- status(found.length===2?'Both sticks locked on. Play!':'One colour locked on. If a stick isn’t tracked, calibrate again.');
-}
-const M=new Uint8Array(128*512),LAB=new Int32Array(128*512),STK=new Int32Array(128*512);
-function trackSticks(now){
- const n=PW*PH,np=profs.length,tol=settings.tol;if(!np)return[];
- for(let y=0,j=0;y<PH;y++)for(let x=0;x<PW;x++,j++){const i=px(x,y),r=pix[i],g=pix[i+1],b=pix[i+2],mx=Math.max(r,g,b),c=mx-Math.min(r,g,b);let ok=0;
-  if(c>8){const s=c/mx,h=hueOf(r,g,b,mx,c);for(const p of profs){if(s<p.minS||mx<p.minV)continue;let dh=Math.abs(h-p.h);if(dh>180)dh=360-dh;if(dh<=tol){ok=1;break}}}M[j]=ok}
- LAB.fill(0,0,n);const blobs=[];let nl=0;
- for(let j=0;j<n;j++){if(!M[j]||LAB[j])continue;nl++;let sp=0,c=0,ax=0,ay=0;STK[sp++]=j;LAB[j]=nl;
-  while(sp){const q=STK[--sp],x=q%PW,y=(q-x)/PW;c++;ax+=x;ay+=y;
-   if(x>0&&M[q-1]&&!LAB[q-1]){LAB[q-1]=nl;STK[sp++]=q-1}if(x<PW-1&&M[q+1]&&!LAB[q+1]){LAB[q+1]=nl;STK[sp++]=q+1}
-   if(y>0&&M[q-PW]&&!LAB[q-PW]){LAB[q-PW]=nl;STK[sp++]=q-PW}if(y<PH-1&&M[q+PW]&&!LAB[q+PW]){LAB[q+PW]=nl;STK[sp++]=q+PW}}
-  if(c>=2)blobs.push({x:(ax/c+.5)/PW,y:(ay/c+.5)/PH,n:c})}
- return blobs.sort((a,b)=>b.n-a.n).slice(0,2);
-}
-// where each drum's surface is on screen
-let zones=[];const _v=new THREE.Vector3(),_e=new THREE.Vector3(),_r=new THREE.Vector3();
-function updateZones(cam){
- zones=[];if(!info)return;_r.set(1,0,0).applyQuaternion(cam.quaternion);
- for(const id in info.pieces){if(id==='kick')continue;const p=info.pieces[id];p.pivot.getWorldPosition(_v);const rw=p.r*settings.scale;
-  _e.copy(_v).addScaledVector(_r,rw);_v.project(cam);_e.project(cam);if(_v.z>1)continue;
-  const x=(_v.x+1)/2,y=(1-_v.y)/2,ex=(_e.x+1)/2,ey=(1-_e.y)/2,hw=Math.hypot(ex-x,(ey-y)*PH/PW);zones.push({id,x,y,hw,ppm:hw/rw})}
-}
-const sticks=[{on:false},{on:false}];
-function stepSticks(B,now){
- const as=[null,null];const cost=(s,b,i)=>s.on?Math.hypot(s.x-b.x,s.y-b.y):1+(i?1-b.x:b.x)*.1;
- if(B.length===2){const c1=cost(sticks[0],B[0],0)+cost(sticks[1],B[1],1),c2=cost(sticks[0],B[1],0)+cost(sticks[1],B[0],1);as[0]=c1<=c2?B[0]:B[1];as[1]=c1<=c2?B[1]:B[0]}
- else if(B.length===1){if(cost(sticks[0],B[0],0)<=cost(sticks[1],B[0],1))as[0]=B[0];else as[1]=B[0]}
- sticks.forEach((s,i)=>{const b=as[i];
-  if(!b){if(s.pend&&now-s.pend.t>45){hit(s.pend.z.id,s.pend.v);s.pend=null}if(s.on&&now-s.seen>150)s.on=false;return}
-  if(!s.on||Math.hypot(b.x-s.x,b.y-s.y)>.3){Object.assign(s,{on:true,x:b.x,y:b.y,vy:0,t:now,seen:now,armed:{},pend:null});return}
-  const dt=Math.max(.008,(now-s.t)/1000),py=s.y,x=s.x+(b.x-s.x)*.85,y=py+(b.y-py)*.85;s.vy=s.vy*.25+((y-py)/dt)*.75;Object.assign(s,{x,y,t:now,seen:now});
-  const cm=(z,c)=>c*.01*z.ppm*PW/PH,yp=y+Math.max(0,s.vy)*.02;
-  if(s.pend){const p=s.pend;if(y>p.z.y+cm(p.z,6))s.pend=null;else if(now-p.t>45||s.vy<p.vy*.4){hit(p.z.id,p.v);s.pend=null}}
-  for(const z of zones)if(s.armed[z.id]===false&&(y<z.y-cm(z,2.5)||Math.abs(x-z.x)>z.hw*1.4))s.armed[z.id]=true;
-  if(s.vy<.45)return;
-  for(const z of [...zones].sort((a,b)=>a.y-b.y)){if(s.armed[z.id]===false||Math.abs(x-z.x)>z.hw*1.05)continue;
-   if(py<z.y&&yp>=z.y){s.armed[z.id]=false;const h={z,v:Math.min(1,.3+(s.vy-.45)/3),t:now,vy:s.vy};
-    if(zones.some(o=>o!==z&&o.y>z.y+.01&&Math.abs(x-o.x)<=o.hw*1.05))s.pend=h;else hit(z.id,h.v)}}
- });
-}
-function drawPeek(){
- if(!peekImg)return;const d=peekImg.data;
- for(let y=0,j=0;y<PH;y++)for(let x=0;x<PW;x++,j++){const i=px(x,y),o=j*4,on=M[j]&&profs.length;d[o]=on?255:pix[i];d[o+1]=on?220:pix[i+1];d[o+2]=on?40:pix[i+2];d[o+3]=255}
- pctx.putImageData(peekImg,0,0);
- pctx.strokeStyle='rgba(255,255,255,.8)';pctx.lineWidth=1;for(const z of zones){pctx.beginPath();pctx.moveTo((z.x-z.hw)*PW,z.y*PH);pctx.lineTo((z.x+z.hw)*PW,z.y*PH);pctx.stroke()}
- if(cal.active){pctx.strokeStyle='#fff';for(const c of CAL){pctx.beginPath();pctx.arc(c.x*PW,c.y*PH,CALR*PW,0,7);pctx.stroke()}}
-}
-const ov2=$('#ov2'),o2=ov2.getContext('2d');
+const X=u=>(1-u)*ov.width,Y=v=>v*ov.height; // the screen is a mirror
+const dprO=()=>Math.min(devicePixelRatio||1,2);
+function text(t,x,y,col,size,w=700){const d=dprO();g2.font=`${w} ${size*d}px Inter, sans-serif`;g2.textAlign='center';g2.textBaseline='middle';g2.lineWidth=4*d;g2.strokeStyle='rgba(0,0,0,.55)';g2.strokeText(t,x,y);g2.fillStyle=col;g2.fillText(t,x,y)}
+const zoneOf=id=>id==='kick'?kickZone:zones.find(q=>q.id===id);
 function drawOverlay(now){
- const w=ov2.clientWidth,h=ov2.clientHeight,dpr=Math.min(devicePixelRatio||1,2);
- if(ov2.width!==Math.round(w*dpr)){ov2.width=Math.round(w*dpr);ov2.height=Math.round(h*dpr)}
- o2.clearRect(0,0,ov2.width,ov2.height);
- if(!cal.active)return;
- const left=Math.max(1,Math.ceil((cal.until-now)/1000));o2.strokeStyle='#fff';o2.lineWidth=3*dpr;o2.setLineDash([8*dpr,6*dpr]);
- for(const c of CAL){const r=CALR*ov2.width;o2.beginPath();o2.arc(c.x*ov2.width,c.y*ov2.height,r,0,7);o2.stroke();
-  o2.setLineDash([]);o2.fillStyle='#fff';o2.font=`${30*dpr}px Anton, sans-serif`;o2.textAlign='center';o2.fillText(left,c.x*ov2.width,c.y*ov2.height-r-14*dpr);o2.setLineDash([8*dpr,6*dpr])}
- o2.setLineDash([]);
+ const d=dprO();g2.clearRect(0,0,ov.width,ov.height);
+ // a faint outline on the drum each stick is over, so you learn where everything is
+ if(body&&!fit.active)for(const s of sticks){if(!s.on)continue;let best=null;
+  for(const z of zones){if(Math.abs(s.u-z.u)<=z.hw&&s.v>z.v-.12&&s.v<z.v+z.vh+.02){if(!best||z.v>best.v)best=z}}
+  if(best){g2.strokeStyle='rgba(255,255,255,.5)';g2.lineWidth=2*d;g2.beginPath();g2.ellipse(X(best.u),Y(best.v),best.hw*ov.width,Math.max(best.vh*ov.height,4*d),0,0,7);g2.stroke()}}
+ if(T.on&&mode==='groove'&&ac){const lead=Math.max(.6,stepDur()*8),at=ac.currentTime;
+  for(const n of notes){if(n.done)continue;const u=(n.t-at)/lead;if(u<-.05||u>1)continue;const z=zoneOf(n.id);if(!z)continue;const k=1+Math.max(0,u)*1.2;
+   g2.strokeStyle=`rgba(255,255,255,${Math.min(.9,(1-u)*1.1)})`;g2.lineWidth=(2+(1-u)*2.5)*d;g2.beginPath();g2.ellipse(X(z.u),Y(z.v),z.hw*ov.width*k,(n.id==='kick'?z.hw*ov.width:Math.max(z.vh*ov.height,6*d))*k,0,0,7);g2.stroke()}
+  if(at<T.start){g2.font=`${120*d}px Anton, sans-serif`;g2.textAlign='center';g2.textBaseline='middle';g2.fillStyle='#fff';g2.fillText(Math.ceil((T.start-at)/(stepDur()*4)),ov.width/2,ov.height*.4)}}
+ for(const id in labels){const l=labels[id],age=(now-l.t)/1000;if(age>.9){delete labels[id];continue}const z=zoneOf(id);if(!z)continue;g2.globalAlpha=1-age/.9;text(l.text,X(z.u),Y(z.v)-30*d-age*30*d,l.col,17);g2.globalAlpha=1}
+ if(settings.show){g2.fillStyle='#ffd166';for(const s of sticks)if(s.on){g2.beginPath();g2.arc(X(s.u),Y(s.v),7*d,0,7);g2.fill()}
+  g2.strokeStyle='rgba(255,255,255,.6)';g2.lineWidth=1.5*d;g2.setLineDash([5*d,5*d]);for(const z of zones){g2.beginPath();g2.moveTo(X(z.u-z.hw),Y(z.v));g2.lineTo(X(z.u+z.hw),Y(z.v));g2.stroke()}g2.setLineDash([]);
+  const fOk=now-foot.seen<400&&(foot.R.ok||foot.kneeR.ok);
+  text(!settings.feet?'Feet off':!fOk?'Feet not in view':`Feet tracked · hi-hat ${hatOpen>.6?'open':hatOpen>.25?'half open':'closed'}`,ov.width/2,ov.height-70*d,fOk?'#fff':'#ffb347',13,600);
+  text(`${Math.round(fps)} fps`,40*d,20*d,'#fff',12,600)}
+ if(fit.active&&last){const L=last.L;g2.strokeStyle='rgba(255,255,255,.85)';g2.lineWidth=3*d;for(const[a,b]of BONES){if(L[a].v<.5||L[b].v<.5)continue;g2.beginPath();g2.moveTo(X(L[a].x),Y(L[a].y));g2.lineTo(X(L[b].x),Y(L[b].y));g2.stroke()}
+  text('HOLD STILL · '+Math.max(1,Math.ceil((fit.until-now)/1000)),ov.width/2,ov.height*.85,'#fff',26)}
+ if(cal.active){const left=Math.max(1,Math.ceil((cal.until-now)/1000));g2.lineWidth=3*d;g2.strokeStyle='#fff';g2.setLineDash([8*d,6*d]);
+  for(const c of CAL){const r=CALR*ov.width;g2.beginPath();g2.arc(X(c.u),Y(c.v),r,0,7);g2.stroke()}g2.setLineDash([]);text(String(left),ov.width/2,Y(CAL[0].v),'#fff',34)}
 }
-
-/* ---------- main loop ---------- */
+function setupChecks(){
+ if(!last){$('#checks').innerHTML='<span>Looking for you…</span>';return}
+ const L=last.L,vis=i=>L[i].v>.5&&L[i].y<.99&&L[i].y>0;
+ const c=[['Whole body',[0,11,12,23,24].every(vis)],['Knees',[25,26].every(vis)],['Feet',[29,30].some(vis)]];
+ $('#checks').innerHTML=c.map(([t,ok])=>`<span class="${ok?'ok':''}">${ok?'✓':'○'} ${t}</span>`).join('');
+}
 let lastT=performance.now();
-renderer.setAnimationLoop((t,frame)=>{
+renderer.setAnimationLoop(()=>{
  const now=performance.now(),dt=Math.min(.05,(now-lastT)/1000);lastT=now;
- animate(dt);showBeat();
- if(frame&&session){
-  if(!placed&&hitSource){
-   const hits=frame.getHitTestResults(hitSource);lastHit=null;
-   for(const h of hits){const pose=h.getPose(refSpace);if(!pose)continue;const m=new THREE.Matrix4().fromArray(pose.transform.matrix),up=new THREE.Vector3(0,1,0).transformDirection(m);if(up.y>.85){lastHit=h;reticle.matrix.copy(m);break}}
-   reticle.visible=!!lastHit;$('#placeBtn').disabled=!lastHit;
-   if(lastHit&&$('#status').dataset.found!=='1'){$('#status').dataset.found='1';status('Floor found. Point the ring where you want the kit and press Place kit here.')}
-  }
-  if(placed&&anchor&&frame.trackedAnchors&&frame.trackedAnchors.has(anchor)){
-   const ap=frame.getPose(anchor.anchorSpace,refSpace);
-   if(ap){const m=new THREE.Matrix4().fromArray(ap.transform.matrix);kitRoot.position.setFromMatrixPosition(m);kitRoot.quaternion.copy(anchor.ref.q)}
-  }
-  if(placed){sun.position.copy(kitRoot.position).add(new THREE.Vector3(1,3,1.6));sun.target.position.copy(kitRoot.position);sun.target.updateMatrixWorld()}
-  if(stickMode&&glBinding){
-   const vp=frame.getViewerPose(refSpace);const view=vp&&vp.views[0];
-   if(view&&view.camera){
-    try{const tex=glBinding.getCameraImage(view.camera);readCamera(renderer.getContext(),tex,view.camera.width,view.camera.height);
-     if(cal.sample){cal.sample=false;finishCal()}
-     const xrCam=renderer.xr.getCamera();updateZones(xrCam.cameras&&xrCam.cameras[0]?xrCam.cameras[0]:xrCam);
-     stepSticks(trackSticks(now),now);drawPeek();
-    }catch(e){status('Stick tracking isn’t available on this phone: '+e.message)}
-   }
-  }
-  if(cal.active&&now>=cal.until){cal.active=false;cal.sample=true}
-  drawOverlay(now);
- }else{controls.update()}
- renderer.render(scene,camera);
+ if(fit.active){setupChecks();if(now>=fit.until)endFit()}
+ if(cal.active&&now>=cal.until){cal.active=false;cal.sample=true}
+ animate(dt);
+ if(ac&&T.on){if(mode==='groove')misses(ac.currentTime);let cur=null;while(beatQ.length&&beatQ[0].t<=ac.currentTime)cur=beatQ.shift();if(cur)document.querySelectorAll('#beat i').forEach((e,i)=>e.classList.toggle('on',i===cur.b))}
+ if(stream)renderer.render(scene,cam);
+ updateZones();drawOverlay(now);
 });
-addEventListener('resize',()=>{if(renderer.xr.isPresenting)return;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight,false)});
+
+/* ---------- controls ---------- */
+let toastT;function toast(m,ms=3000){const t=$('#toast');t.textContent=m;t.classList.remove('hide');clearTimeout(toastT);if(ms)toastT=setTimeout(()=>t.classList.add('hide'),ms)}
+$('#go').onclick=async()=>{
+ $('#err').textContent='';initAudio();$('#go').disabled=true;$('#go').textContent='Starting…';
+ try{await startCam()}catch(e){$('#err').innerHTML=camError(e);$('#go').disabled=false;$('#go').textContent='Start';return}
+ $('#card').classList.add('hide');$('#bar').classList.remove('hide');
+ toast('Loading the drum sounds and the body tracker…',0);
+ const sounds=loadSamples().catch(e=>toast('Couldn’t load the drum sounds: '+e.message,6000));
+ try{await loadPose()}catch(e){toast('Couldn’t load the body tracker. It downloads from the internet the first time: check your connection and reload.',9000);return}
+ await sounds;$('#toast').classList.add('hide');
+ if(body){placeKit();toast('Welcome back. Your kit is where you left it. Press Sit & refit if you’ve moved.',4500);if(!profs.length)setTimeout(startCal,1500)}
+ else startFit();
+};
+addEventListener('pointerdown',()=>{if(ac&&ac.state!=='running')ac.resume()});
+function setMode(m){stopT();mode=m;[['mFree','free'],['mMetro','metro'],['mGroove','groove']].forEach(([id,k])=>$('#'+id).classList.toggle('on',k===m));
+ $('#tempo').classList.toggle('hide',m==='free');$('#groove').classList.toggle('hide',m!=='groove');$('#hud').classList.toggle('hide',m==='free');$('#beat').classList.toggle('hide',m==='free');
+ if(m!=='free'&&ac)startT()}
+$('#mFree').onclick=()=>setMode('free');$('#mMetro').onclick=()=>setMode('metro');$('#mGroove').onclick=()=>setMode('groove');
+const setBpm=b=>{settings.bpm=Math.max(40,Math.min(200,b));$('#bpmOut').textContent=settings.bpm;save();if(T.on)startT()};
+$('#slower').onclick=()=>setBpm(settings.bpm-4);$('#faster').onclick=()=>setBpm(settings.bpm+4);$('#bpmOut').textContent=settings.bpm;
+$('#groove').innerHTML=GROOVES.map((g,i)=>`<option value="${i}">${g.name}</option>`).join('');$('#groove').value=settings.groove;$('#groove').onchange=e=>{settings.groove=+e.target.value;save();if(T.on)startT()};
+$('#refit').onclick=()=>{if(poseReady)startFit();else toast('The body tracker is still loading…')};$('#recal').onclick=startCal;
+$('#setBtn').onclick=()=>{$('#settings').classList.toggle('hide');$('#setBtn').classList.toggle('on')};
+const bind=(id,fmt,after)=>{const el=$('#'+id),out=$('#'+id+'Out');el.value=settings[id];out.textContent=fmt(settings[id]);el.oninput=()=>{settings[id]=+el.value;out.textContent=fmt(settings[id]);save();after&&after()}};
+const cmF=v=>(v>0?'+':'')+Math.round(v*100)+' cm';
+bind('dist',cmF,placeKit);bind('hgt',cmF,placeKit);bind('side',cmF,placeKit);bind('size',v=>Math.round(v*100)+'%',placeKit);
+bind('fov',v=>v+'°',()=>{setCam();placeKit()});bind('sens',v=>v+'/10');bind('look',v=>v+' ms');bind('tol',v=>'±'+v+'°');bind('vol',v=>Math.round(v*100)+'%',()=>{if(master)master.gain.value=settings.vol});
+for(const[id,k]of[['feetCk','feet'],['showCk','show'],['guideCk','guide']]){const el=$('#'+id);el.checked=settings[k];el.onchange=()=>{settings[k]=el.checked;save()}}
+const KEYS={a:'crash',s:'hihat',d:'snare',f:'tom1',g:'tom2',h:'tom3',j:'floor',k:'ride',l:'crash2'};
+addEventListener('keydown',e=>{if(e.repeat||e.target.tagName==='SELECT'||e.target.tagName==='INPUT')return;if(e.code==='Space'){e.preventDefault();hit('kick',.85,'key');return}const id=KEYS[e.key.toLowerCase()];if(id)hit(id,.8,'key')});
+let idleT;addEventListener('pointerdown',()=>{document.body.classList.remove('idle');clearTimeout(idleT);idleT=setTimeout(()=>{if($('#settings').classList.contains('hide'))document.body.classList.add('idle')},6000)});
+layout();
 </script>
 </body>
 </html>
