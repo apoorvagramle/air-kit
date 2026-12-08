@@ -95,7 +95,7 @@ body.idle #bar{opacity:0}
 #toast{position:fixed;left:50%;top:max(70px,calc(env(safe-area-inset-top) + 60px));transform:translateX(-50%);width:max-content;max-width:min(92vw,620px);padding:10px 16px;border-radius:18px;background:rgba(16,16,19,.94);border:1px solid var(--line);text-align:center;z-index:8;font-size:14px}
 </style>
 <div id="bar" class="hide">
- <div class="grp" role="group" aria-label="Mode"><button id="mFree" class="on">Free play</button><button id="mMetro">Click</button><button id="mGroove">Groove</button></div>
+ <div class="grp" role="group" aria-label="Mode"><button id="mFree" class="on">Free play</button><button id="mMetro">Click</button><button id="mGroove">Groove</button><button id="mLesson">Lessons</button></div>
  <div class="grp hide" id="tempo"><button id="slower" aria-label="Slower">−</button><output id="bpmOut">80</output><button id="faster" aria-label="Faster">+</button></div>
  <select id="groove" class="hide" aria-label="Groove"></select>
  <button id="refit">Sit &amp; refit</button>
@@ -105,6 +105,43 @@ body.idle #bar{opacity:0}
 <div id="beat" class="hide"><i></i><i></i><i></i><i></i></div>
 <div id="hud" class="hide"><div id="verdict">Ready</div><div id="vdetail"></div><div id="hudStats"><div><b id="sAcc">–</b>on time</div><div><b id="sAvg">–</b>ms off</div><div><b id="sStreak">0</b>streak</div></div></div>
 <div id="toast" class="hide"></div>
+
+<style>
+#lessons{position:fixed;left:10px;top:max(10px,env(safe-area-inset-top));bottom:calc(76px + env(safe-area-inset-bottom));width:min(380px,calc(100vw - 20px));overflow:auto;padding:16px;border-radius:20px;background:rgba(16,16,19,.95);border:1px solid var(--line);z-index:7}
+#lessons h3{margin:0 0 2px;font:26px/1 Anton,sans-serif;letter-spacing:.02em}#lessons>p{margin:0 0 12px;color:var(--mute);font-size:13px}
+.lrow{display:grid;grid-template-columns:30px 1fr auto;gap:10px;align-items:center;width:100%;text-align:left;border-radius:14px;padding:10px 12px;margin-top:6px;min-height:56px;white-space:normal}
+.lrow b{display:block;font-weight:600}.lrow small{display:block;color:var(--mute);font-size:12px}
+.lnum{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:rgba(255,255,255,.1);font-weight:700;font-size:13px}
+.lrow.done .lnum{background:var(--ok);color:#06140d}
+.stars{color:#ffd166;font-size:14px;letter-spacing:1px;white-space:nowrap}.stars i{color:rgba(255,255,255,.22);font-style:normal}
+#lcard{position:fixed;left:10px;bottom:calc(76px + env(safe-area-inset-bottom));width:min(560px,calc(100vw - 20px));padding:14px 16px;border-radius:20px;background:rgba(16,16,19,.93);border:1px solid var(--line);z-index:6}
+#lcard h4{margin:0;font:24px/1.05 Anton,sans-serif;letter-spacing:.01em}#lcard.run .learn{display:none}#lcard .learn{color:var(--mute);font-size:13px;margin:4px 0 10px}
+#lstatus{font-size:13px;color:var(--ink);margin-bottom:8px;min-height:1.2em}#lstatus b{color:#ffd166}
+.nrow{display:grid;grid-template-columns:62px repeat(var(--n),minmax(0,1fr));gap:2px;align-items:center;margin:2px 0;position:relative}
+.nrow span{font-size:11px;color:var(--mute);white-space:nowrap;overflow:hidden}
+.nrow i{height:18px;border-radius:4px;background:rgba(255,255,255,.07);font:700 10px/18px Inter,sans-serif;text-align:center;font-style:normal;color:#111}
+.nrow i.q{background:rgba(255,255,255,.14)}.nrow i.R{background:#ff5d73}.nrow i.L{background:#4cc9f0}.nrow i.F{background:#ffd166}
+#notation{position:relative}#lph{position:absolute;top:0;bottom:0;width:2px;background:#fff;box-shadow:0 0 6px #fff;opacity:0;pointer-events:none}
+.lbtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
+.lbtns .grp output{font-size:17px}
+#lresult{text-align:center;padding:4px 0}#lresult .big{font:44px/1 Anton,sans-serif;color:#ffd166;letter-spacing:4px}#lresult .big i{color:rgba(255,255,255,.2);font-style:normal}
+#lresult p{margin:6px 0 0;color:var(--mute)}
+.legend{display:flex;gap:12px;font-size:12px;color:var(--mute);margin-top:6px}.legend b{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+</style>
+<div id="lessons" class="hide" role="dialog" aria-label="Lessons">
+ <h3>Lessons</h3>
+ <p>Start at the top. Watch each demo, then play along. Three stars means you've got it.</p>
+ <div id="lessonList"></div>
+</div>
+<div id="lcard" class="hide">
+ <h4 id="lTitle"></h4>
+ <div class="learn" id="lLearn"></div>
+ <div id="lstatus"></div>
+ <div id="notation"><div id="nrows"></div><div id="lph"></div></div>
+ <div class="legend" id="legend"><span><b style="background:#ff5d73"></b>Right hand</span><span><b style="background:#4cc9f0"></b>Left hand</span><span><b style="background:#ffd166"></b>Right foot</span></div>
+ <div id="lresult" class="hide"></div>
+ <div class="lbtns" id="lbtns"></div>
+</div>
 
 <style>
 #settings{position:fixed;right:10px;bottom:calc(80px + env(safe-area-inset-bottom));width:min(360px,calc(100vw - 20px));max-height:calc(100vh - 120px);overflow:auto;padding:16px;border-radius:20px;background:rgba(16,16,19,.96);border:1px solid var(--line);z-index:9}
@@ -320,6 +357,7 @@ const latencyComp=()=>1.5/Math.max(15,fps||30)+.04; // camera frame time and pro
 function hit(id,v,src){
  play(id,v);const pid=id==='hhpedal'?'hihat':id,p=info&&info.pieces[pid];if(p&&id!=='hhpedal')p.anim={t:0,v:Math.min(1,v)};
  if(ac)judge(pid,ac.currentTime-(src==='key'?.02:latencyComp()));
+ if(meet.active)meetHit(pid);
 }
 
 /* ---------- camera ---------- */
@@ -583,13 +621,15 @@ const GROOVES=[
  {name:'Around the toms',n:{snare:[0,2],tom1:[4,6],tom2:[8],tom3:[10],floor:[12,14],kick:[0]}}
 ];
 let mode='free';const T={on:false,start:0,k:0};let notes=[],beatQ=[];
-const stepDur=()=>60/settings.bpm/4;
+const curBpm=()=>mode==='lesson'?lesson.bpm:settings.bpm;
+const stepDur=()=>60/curBpm()/4;
 function click(t,acc){const o=ac.createOscillator(),gn=ac.createGain();o.frequency.value=acc?1700:1150;gn.gain.setValueAtTime(0,t);gn.gain.linearRampToValueAtTime(acc?.4:.22,t+.001);gn.gain.exponentialRampToValueAtTime(.0001,t+.05);o.connect(gn);gn.connect(master);o.start(t);o.stop(t+.06)}
-function guideVoice(id,t){const k=id==='hihat'?'hhc':VOICE[id][0],rate=id==='hihat'?1:VOICE[id][1],layers=buf[k];if(!layers||!layers.length)return;const s=ac.createBufferSource();s.buffer=layers[Math.floor(layers.length/2)];s.playbackRate.value=rate;const gn=ac.createGain();gn.gain.value=.3;s.connect(gn);gn.connect(master);s.start(t)}
+function guideVoice(id,t,gain=.3){const k=id==='hihat'?'hhc':VOICE[id][0],rate=id==='hihat'?1:VOICE[id][1],layers=buf[k];if(!layers||!layers.length)return;const s=ac.createBufferSource();s.buffer=layers[Math.floor(layers.length/2)];s.playbackRate.value=rate;const gn=ac.createGain();gn.gain.value=gain;s.connect(gn);gn.connect(master);s.start(t)}
 setInterval(()=>{
  if(!T.on||!ac)return;const ahead=ac.currentTime+.12,sd=stepDur();
  while(T.start+T.k*sd<ahead){const k=T.k,t=T.start+k*sd;
   if(k%4===0){const b=((k/4)%4+4)%4;beatQ.push({t,b});click(t,b===0)}
+  if(mode==='lesson'&&lesson.phase&&k>=0)lessonSchedule(k,t);
   if(mode==='groove'&&k>=0){const p=GROOVES[settings.groove].n,s=k%16;for(const id in p)if(p[id].includes(s)){notes.push({id,t,done:false});if(settings.guide)guideVoice(id,t)}}
   T.k++}
 },25);
@@ -613,6 +653,156 @@ function rate(off,id){const a=Math.abs(off)*1000,ms=Math.round(a);let big,col;
 function verdict(b,c,d){$('#verdict').textContent=b;$('#verdict').style.color=c;$('#vdetail').textContent=d}
 function stats(){const n=st.good+st.ok+st.off+st.miss;$('#sAcc').textContent=n?Math.round((st.good+st.ok)/n*100)+'%':'–';const av=st.all.length?Math.round(st.all.reduce((a,b)=>a+b,0)/st.all.length):null;$('#sAvg').textContent=av===null?'–':(av>0?'+':'')+av;$('#sStreak').textContent=st.streak}
 function misses(at){for(const n of notes)if(!n.done&&at-n.t>.15){n.done=true;st.miss++;st.streak=0;labels[n.id]={text:'miss',col:COL.miss,t:performance.now()};verdict('Miss',COL.miss,NAMES[n.id]+' was missed');stats()}notes=notes.filter(n=>!n.done||at-n.t<1)}
+
+/* ---------- lessons: watch a demo, then play along ---------- */
+// each note: [step in 16ths, drum, hand] — R right hand, L left hand, F right foot
+const rockBar=(o,first='hihat')=>[[o,first,'R'],...E8.slice(1).map(s=>[o+s,'hihat','R']),[o+4,'snare','L'],[o+12,'snare','L'],[o,'kick','F'],[o+8,'kick','F']];
+const LESSONS=[
+ {id:'meet',title:'Meet your kit',learn:'Find every drum and cymbal around you, one at a time.',meet:true},
+ {id:'quarters',title:'Quarter notes on the snare',learn:'Four even hits a bar, right, left, right, left.',bpm:60,notes:[[0,'snare','R'],[4,'snare','L'],[8,'snare','R'],[12,'snare','L']],tip:'Count out loud: one, two, three, four.'},
+ {id:'eighths',title:'Eighth notes on the hi-hat',learn:'Eight even hits a bar with your right hand.',bpm:70,notes:E8.map(s=>[s,'hihat','R']),tip:'Count one and two and three and four and. Keep it even.'},
+ {id:'backbeat',title:'Hi-hat and snare together',learn:'The backbeat: your left hand plays the snare on 2 and 4.',bpm:70,notes:[...E8.map(s=>[s,'hihat','R']),[4,'snare','L'],[12,'snare','L']],tip:'Your right hand keeps the hi-hat going. Your left hand joins on two and four.'},
+ {id:'rock',title:'Your first rock beat',learn:'Add the kick drum on 1 and 3 with your right foot.',bpm:65,notes:rockBar(0),tip:'Kick on one and three, snare on two and four, hi-hat all the way through.'},
+ {id:'rock2',title:'Rock beat with an extra kick',learn:'One more kick, right after beat 3.',bpm:70,notes:[...rockBar(0),[10,'kick','F']],tip:'The extra kick lands with the hi-hat just after three.'},
+ {id:'singles',title:'Single strokes',learn:'The most important rudiment: R L R L.',bpm:70,notes:E8.map((s,i)=>[s,'snare',i%2?'L':'R']),tip:'Make both hands sound the same: same height, same strength.'},
+ {id:'doubles',title:'Double strokes',learn:'Two hits per hand: R R L L.',bpm:60,notes:E8.map((s,i)=>[s,'snare',(i>>1)%2?'L':'R']),tip:'Let the stick bounce for the second hit of each pair.'},
+ {id:'paradiddle',title:'The paradiddle',learn:'R L R R, L R L L: the classic rudiment.',bpm:60,notes:E8.map((s,i)=>[s,'snare','RLRRLRLL'[i]]),tip:'Say it as you play: pa-ra-did-dle, pa-ra-did-dle.'},
+ {id:'toms',title:'Around the toms',learn:'Move your hands across the kit, snare to floor tom.',bpm:60,notes:[[0,'snare','R'],[2,'snare','L'],[4,'tom1','R'],[6,'tom1','L'],[8,'tom2','R'],[10,'tom3','L'],[12,'floor','R'],[14,'floor','L']],tip:'Lead with your right hand and travel smoothly from left to right.'},
+ {id:'fill',title:'Your first fill',learn:'A bar of rock, a fill round the toms, then land on the crash.',bpm:65,len:32,notes:[...rockBar(0,'crash'),[16,'snare','R'],[18,'snare','L'],[20,'tom1','R'],[22,'tom1','L'],[24,'tom2','R'],[26,'tom3','L'],[28,'floor','R'],[30,'floor','L']],tip:'Count the fill, and land on the crash together with the kick.'}
+];
+const LORDER=['crash','crash2','ride','hihat','tom1','tom2','tom3','snare','floor','kick'];
+const progress=store.get('lessons',{});
+const lesson={i:-1,phase:null,loops:0,bpm:60,total:0,endAt:0,stopped:false};
+let demoQ=[];
+function starsHTML(n){return'★'.repeat(n)+'<i>'+'★'.repeat(3-n)+'</i>'}
+function renderLessonList(){
+ $('#lessonList').innerHTML=LESSONS.map((L,i)=>{const p=progress[L.id];return`<button class="lrow${p&&p.stars?' done':''}" data-i="${i}"><span class="lnum">${p&&p.stars?'✓':i+1}</span><span><b>${L.title}</b><small>${L.learn}</small></span><span class="stars">${starsHTML(p?p.stars:0)}</span></button>`}).join('');
+ document.querySelectorAll('.lrow').forEach(b=>b.onclick=()=>openLesson(+b.dataset.i));
+}
+function openLesson(i){
+ stopLesson(true);lesson.i=i;const L=LESSONS[i];lesson.bpm=(progress[L.id]&&progress[L.id].bpm)||L.bpm||60;
+ $('#lessons').classList.add('hide');$('#lcard').classList.remove('hide');$('#lresult').classList.add('hide');
+ $('#lTitle').textContent=`${i+1}. ${L.title}`;$('#lLearn').textContent=L.learn+(L.tip?' '+L.tip:'');
+ const showN=!L.meet;$('#notation').classList.toggle('hide',!showN);$('#legend').classList.toggle('hide',!showN);
+ if(showN)buildNotation(L);
+ lessonButtons('idle');Object.assign(st,{good:0,ok:0,off:0,miss:0,streak:0,all:[]});stats();verdict('Lesson','#fff',L.title);
+ lstatus(L.meet?'I’ll point to each drum. Hit it to move on.':'Watch the demo first, then it’s your turn.');
+ say(L.title+'. '+L.learn,true);
+}
+function buildNotation(L){
+ const len=L.len||16,ids=LORDER.filter(id=>L.notes.some(n=>n[1]===id));
+ $('#nrows').innerHTML=ids.map(id=>`<div class="nrow" style="--n:${len}"><span>${NAMES[id]}</span>${Array.from({length:len},(_,s)=>{const n=L.notes.find(q=>q[0]===s&&q[1]===id);return n?`<i class="${n[2]}">${n[2]}</i>`:`<i class="${s%4===0?'q':''}"></i>`}).join('')}</div>`).join('');
+}
+function lstatus(h){$('#lstatus').innerHTML=h}
+function lessonButtons(state){
+ const L=LESSONS[lesson.i],B=$('#lbtns');
+ const tempo=`<div class="grp"><button id="lSlower" aria-label="Slower">−</button><output>${lesson.bpm}</output><button id="lFaster" aria-label="Faster">+</button></div>`;
+ $('#lcard').classList.toggle('run',state==='running');
+ if(state==='running')B.innerHTML=`<button id="lStop">Stop</button>`;
+ else if(L.meet)B.innerHTML=`<button class="pri" id="lMeet">Start</button><button id="lAll">All lessons</button>`;
+ else B.innerHTML=`<button class="pri" id="lDemo">▶ Watch the demo</button><button id="lPlay">Play along</button>${tempo}<button id="lAll">All lessons</button>`;
+ const on=(id,f)=>{const e=$('#'+id);if(e)e.onclick=f};
+ on('lStop',()=>{stopLesson();lessonButtons('idle');lstatus('Stopped. Watch the demo again or play along when you’re ready.')});
+ on('lDemo',()=>startLessonPhase('demo'));on('lPlay',()=>startLessonPhase('play'));on('lMeet',startMeet);
+ on('lAll',()=>{stopLesson(true);$('#lcard').classList.add('hide');renderLessonList();$('#lessons').classList.remove('hide')});
+ on('lSlower',()=>{lesson.bpm=Math.max(40,lesson.bpm-5);lessonButtons(state)});on('lFaster',()=>{lesson.bpm=Math.min(180,lesson.bpm+5);lessonButtons(state)});
+}
+function startLessonPhase(phase){
+ if(!ac)return;const L=LESSONS[lesson.i];stopLesson(true);
+ lesson.phase=phase;lesson.loops=phase==='demo'?2:4;lesson.total=0;lesson.endAt=0;demoQ=[];notes=[];beatQ=[];
+ Object.assign(st,{good:0,ok:0,off:0,miss:0,streak:0,all:[]});stats();
+ const sd=stepDur();T.k=-16;T.start=ac.currentTime+.35+16*sd;T.on=true;
+ $('#lresult').classList.add('hide');lessonButtons('running');
+ lstatus(phase==='demo'?'<b>Demo</b> · watch the sticks and listen. Four clicks, then it starts.':'<b>Your turn</b> · four clicks, then play along. Follow the rings.');
+ verdict(phase==='demo'?'Demo':'Your turn','#fff',phase==='demo'?'Watch the ghost sticks.':'Follow the rings onto each drum.');
+ if(phase==='play')say('Your turn. Play along after four clicks.',true);
+}
+function lessonSchedule(k,t){
+ const L=LESSONS[lesson.i];if(!L||L.meet)return;const len=L.len||16;
+ if(k>=len*lesson.loops){if(!lesson.endAt)lesson.endAt=t+.3;return}
+ const s=k%len;
+ for(const[step,id,hand]of L.notes)if(step===s){const n={id,t,hand,done:false};
+  if(lesson.phase==='demo'){demoQ.push(n);guideVoice(id,t,.85)}else{notes.push(n);lesson.total++;if(settings.guide)guideVoice(id,t,.25)}}
+}
+function stopLesson(silent){
+ if(mode==='lesson'){T.on=false;notes=[];beatQ=[]}
+ lesson.phase=null;lesson.endAt=0;demoQ=[];meet.active=false;ghostShow(false);$('#lph').style.opacity=0;
+}
+function lessonTick(at){
+ if(mode!=='lesson')return;
+ // the drums the ghost sticks hit move, just like when you hit them
+ if(lesson.phase==='demo')for(const n of demoQ)if(!n.fired&&n.t<=at){n.fired=true;const p=info&&info.pieces[n.id];if(p)p.anim={t:0,v:.8};if(n.id==='kick')foot.lastKick=performance.now()}
+ if(lesson.phase==='play')misses(at);
+ const L=LESSONS[lesson.i];
+ if(lesson.phase&&L&&!L.meet&&at>=T.start){const len=L.len||16,pos=((at-T.start)/stepDur())%len;$('#lph').style.opacity=1;
+  const first=$('#nrows .nrow i');if(first){const r0=first.getBoundingClientRect(),rows=$('#nrows').getBoundingClientRect(),w=(rows.right-r0.left)/len;$('#lph').style.left=(r0.left-rows.left+pos*w)+'px'}
+  const bar=Math.min(lesson.loops*len/16,Math.floor((at-T.start)/(stepDur()*16))+1);
+  lstatus(`<b>${lesson.phase==='demo'?'Demo':'Your turn'}</b> · bar ${bar} of ${lesson.loops*len/16}`)}
+ if(lesson.endAt&&at>=lesson.endAt)endLessonPhase();
+}
+function endLessonPhase(){
+ const phase=lesson.phase,L=LESSONS[lesson.i];T.on=false;lesson.endAt=0;ghostShow(false);$('#lph').style.opacity=0;
+ if(phase==='demo'){lesson.phase=null;lstatus('<b>Your turn next.</b> Get ready…');say('Your turn!',true);setTimeout(()=>{if(mode==='lesson'&&lesson.i>=0&&!lesson.phase)startLessonPhase('play')},1600);return}
+ lesson.phase=null;lstatus('<b>Done</b> · here’s how it went');
+ $('#lcard').classList.remove('run');const hitN=st.good+st.ok,acc=lesson.total?hitN/lesson.total:0,pct=Math.round(acc*100),stars=acc>=.9?3:acc>=.75?2:acc>=.55?1:0;
+ const p=progress[L.id]||{stars:0};if(stars>p.stars){p.stars=stars}p.best=Math.max(p.best||0,pct);p.bpm=lesson.bpm;progress[L.id]=p;store.set('lessons',progress);
+ const msg=stars===3?'Brilliant, that’s it!':stars===2?'Really good. One more go for three stars?':stars===1?'Getting there. Try it again, or slow it down.':'Let’s slow it down and try again.';
+ $('#lresult').innerHTML=`<div class="big">${starsHTML(stars)}</div><p>${pct}% of notes on time · ${hitN} of ${lesson.total} at ${lesson.bpm} BPM</p><p>${msg}</p>`;$('#lresult').classList.remove('hide');
+ const next=lesson.i+1<LESSONS.length;
+ $('#lbtns').innerHTML=`<button class="pri" id="lAgain">Try again</button>${stars>=2?'<button id="lUp">Faster +5</button>':'<button id="lDown">Slower −5</button>'}<button id="lDemo2">Watch the demo</button>${next&&stars>=2?'<button class="pri" id="lNext">Next lesson →</button>':''}<button id="lAll2">All lessons</button>`;
+ const on=(id,f)=>{const e=$('#'+id);if(e)e.onclick=f};
+ on('lAgain',()=>startLessonPhase('play'));on('lUp',()=>{lesson.bpm+=5;startLessonPhase('play')});on('lDown',()=>{lesson.bpm=Math.max(40,lesson.bpm-5);startLessonPhase('play')});
+ on('lDemo2',()=>startLessonPhase('demo'));on('lNext',()=>openLesson(lesson.i+1));
+ on('lAll2',()=>{$('#lcard').classList.add('hide');renderLessonList();$('#lessons').classList.remove('hide')});
+ if(stars>=2)chime(true);say((stars===3?'Three stars! ':stars===2?'Two stars! ':stars===1?'One star. ':'')+msg.replace('’','\''),true);
+}
+
+// ---- "Meet your kit": it points at each drum and waits for you to hit it ----
+const MEET=[['snare','This is the snare, between your knees. Hit it once.'],['hihat','The hi-hat, on your left. Hit it.'],['tom1','The small tom, above the kick drum.'],['tom2','The middle tom, next to it.'],['tom3','The big tom, on your right.'],['floor','The floor tom, low on your right.'],['ride','The ride cymbal, out on your right.'],['crash','The crash cymbal, up on your left.'],['crash2','The second crash, up on your right.'],['kick','Last one. Press your right foot down for the kick drum.']];
+const meet={active:false,i:0,since:0};
+function startMeet(){stopLesson(true);meet.active=true;meet.i=0;lessonButtons('running');meetPrompt()}
+function meetPrompt(){const[id,line]=MEET[meet.i];meet.since=performance.now();lstatus(`<b>${meet.i+1} of ${MEET.length}</b> · ${line}`);say(line,true)}
+function meetHit(id){
+ if(id!==MEET[meet.i][0])return;chime(false);meet.i++;
+ if(meet.i>=MEET.length){meet.active=false;const p=progress.meet||{};p.stars=3;progress.meet=p;store.set('lessons',progress);
+  lstatus('<b>That’s the whole kit!</b> Next, learn your first rhythm.');say('That’s the whole kit! Now let’s learn your first rhythm.',true);chime(true);
+  $('#lbtns').innerHTML='<button class="pri" id="lNext">Next lesson →</button><button id="lAll3">All lessons</button>';$('#lNext').onclick=()=>openLesson(1);$('#lAll3').onclick=()=>{$('#lcard').classList.add('hide');renderLessonList();$('#lessons').classList.remove('hide')};return}
+ setTimeout(()=>meet.active&&meetPrompt(),350);
+}
+
+// ---- ghost sticks: a pair of maple sticks that play the demo on your kit ----
+const ghosts=[];
+function ghostInit(){
+ if(ghosts.length)return;
+ const geo=new THREE.CylinderGeometry(.0058,.0078,.41,10);geo.translate(0,.205,0);
+ const wood=new THREE.MeshStandardMaterial({color:0xe2c08f,roughness:.5,metalness:0,transparent:true,opacity:.92});
+ for(let i=0;i<2;i++){const m=new THREE.Mesh(geo,wood);const bead=new THREE.Mesh(new THREE.SphereGeometry(.0095,12,8),wood);bead.scale.y=1.4;bead.position.y=.41;m.add(bead);m.castShadow=true;m.visible=false;scene.add(m);ghosts.push(m)}
+}
+function ghostShow(v){ghosts.forEach(g=>g.visible=v)}
+const _up=new THREE.Vector3(0,1,0),_t=new THREE.Vector3(),_g=new THREE.Vector3(),_dir=new THREE.Vector3();
+function strikePos(id){const p=info.pieces[id];p.pivot.getWorldPosition(_t);const out=_t.clone();
+ // hit a little toward you from the centre, and just on the surface
+ const toward=kitRoot.localToWorld(new THREE.Vector3(0,out.y,0)).sub(out).setY(0);if(toward.length()>.001)out.addScaledVector(toward.normalize(),p.cym?.12*settings.size:.04*settings.size);out.y+=.01;return out}
+function ghostUpdate(at){
+ if(!info||!body)return;ghostInit();
+ const show=mode==='lesson'&&lesson.phase==='demo'&&T.on;ghostShow(show);if(!show)return;
+ ['R','L'].forEach((hand,h)=>{
+  const list=demoQ.filter(n=>n.hand===hand);let prev=null,next=null;for(const n of list){if(n.t<=at)prev=n;else{next=n;break}}
+  const rest=strikePos(hand==='R'?'hihat':'snare').add(new THREE.Vector3(0,.14,0));
+  const p0=prev?strikePos(prev.id):rest,t0=prev?prev.t:at-1;
+  let tip;
+  if(next){const p1=strikePos(next.id),span=Math.max(.08,next.t-t0),sN=Math.min(1,Math.max(0,(at-t0)/span));
+   // the stick lifts after each hit and comes down, speeding up, into the next one
+   const lift=Math.min(.2,.12+.1*span);const hgt=prev?lift*Math.pow(Math.sin(Math.PI*sN),.85):lift*(1-Math.pow(sN,3));
+   const travel=sN<.5?2*sN*sN:1-Math.pow(-2*sN+2,2)/2;tip=p0.clone().lerp(p1,prev?travel:1);tip.y+=hgt;
+   if(!prev&&at<next.t-1)tip=rest.clone()}
+  else{const k=Math.min(1,(at-t0)/.4);tip=p0.clone().lerp(rest,k);tip.y+=.12*Math.sin(Math.min(1,k)*Math.PI/2)}
+  // the hand stays near your body, the stick reaches from it to the tip
+  const anchor=kitRoot.localToWorld(new THREE.Vector3(hand==='R'?-.17:.17,.82,.28));
+  _dir.copy(tip).sub(anchor).normalize();const g=ghosts[h];
+  g.position.copy(tip).addScaledVector(_dir,-.41);g.quaternion.setFromUnitVectors(_up,_dir);
+ });
+}
 
 /* ---------- guided setup: it checks you live, tells you what to fix, and chimes when it's right ---------- */
 const fit={samples:[]};
@@ -708,10 +898,13 @@ function drawOverlay(now){
  if(body&&setup.phase!=='frame'&&setup.phase!=='hold')for(const s of sticks){if(!s.on)continue;let best=null;
   for(const z of zones){if(Math.abs(s.u-z.u)<=z.hw&&s.v>z.v-.12&&s.v<z.v+z.vh+.02){if(!best||z.v>best.v)best=z}}
   if(best){g2.strokeStyle='rgba(255,255,255,.5)';g2.lineWidth=2*d;g2.beginPath();g2.ellipse(X(best.u),Y(best.v),best.hw*ov.width,Math.max(best.vh*ov.height,4*d),0,0,7);g2.stroke()}}
- if(T.on&&mode==='groove'&&ac){const lead=Math.max(.6,stepDur()*8),at=ac.currentTime;
-  for(const n of notes){if(n.done)continue;const u=(n.t-at)/lead;if(u<-.05||u>1)continue;const z=zoneOf(n.id);if(!z)continue;const k=1+Math.max(0,u)*1.2;
-   g2.strokeStyle=`rgba(255,255,255,${Math.min(.9,(1-u)*1.1)})`;g2.lineWidth=(2+(1-u)*2.5)*d;g2.beginPath();g2.ellipse(X(z.u),Y(z.v),z.hw*ov.width*k,(n.id==='kick'?z.hw*ov.width:Math.max(z.vh*ov.height,6*d))*k,0,0,7);g2.stroke()}
+ if(T.on&&(mode==='groove'||mode==='lesson')&&ac){const lead=Math.max(.6,stepDur()*8),at=ac.currentTime,HC={R:'#ff5d73',L:'#4cc9f0',F:'#ffd166'};
+  for(const n of (mode==='lesson'&&lesson.phase==='demo'?demoQ:notes)){if(n.done||n.fired)continue;const u=(n.t-at)/lead;if(u<-.05||u>1)continue;const z=zoneOf(n.id);if(!z)continue;const k=1+Math.max(0,u)*1.2;
+   const col=n.hand?HC[n.hand]:'#fff';g2.globalAlpha=Math.min(.95,(1-u)*1.1);
+   g2.strokeStyle=col;g2.lineWidth=(2+(1-u)*2.5)*d;g2.beginPath();g2.ellipse(X(z.u),Y(z.v),z.hw*ov.width*k,(n.id==='kick'?z.hw*ov.width:Math.max(z.vh*ov.height,6*d))*k,0,0,7);g2.stroke();
+   if(n.hand&&u<.55)text(n.hand==='F'?'Foot':n.hand,X(z.u),Y(z.v)-Math.max(z.vh*ov.height,6*d)*k-12*d,col,15);g2.globalAlpha=1}
   if(at<T.start){g2.font=`${120*d}px Anton, sans-serif`;g2.textAlign='center';g2.textBaseline='middle';g2.fillStyle='#fff';g2.fillText(Math.ceil((T.start-at)/(stepDur()*4)),ov.width/2,ov.height*.4)}}
+ if(meet.active&&mode==='lesson'){const z=zoneOf(MEET[meet.i][0]);if(z){const pulse=1+.12*Math.sin(now/180);g2.strokeStyle='#ffd166';g2.lineWidth=4*d;g2.beginPath();g2.ellipse(X(z.u),Y(z.v),z.hw*ov.width*pulse,(z.id==='kick'?z.hw*ov.width:Math.max(z.vh*ov.height,10*d))*pulse,0,0,7);g2.stroke();text(NAMES[z.id],X(z.u),Y(z.v)-Math.max(z.vh*ov.height,10*d)-22*d,'#ffd166',18)}}
  for(const id in labels){const l=labels[id],age=(now-l.t)/1000;if(age>.9){delete labels[id];continue}const z=zoneOf(id);if(!z)continue;g2.globalAlpha=1-age/.9;text(l.text,X(z.u),Y(z.v)-30*d-age*30*d,l.col,17);g2.globalAlpha=1}
  if(settings.show)drawTracking(now,d);
  if((setup.phase==='frame'||setup.phase==='hold')&&last){const L=last.L,good=!setup.issue;
@@ -756,6 +949,7 @@ renderer.setAnimationLoop(()=>{
  const now=performance.now(),dt=Math.min(.05,(now-lastT)/1000);lastT=now;
  setupStep(now);
  animate(dt);
+ if(ac){lessonTick(ac.currentTime);ghostUpdate(ac.currentTime)}
  if(ac&&T.on){if(mode==='groove')misses(ac.currentTime);let cur=null;while(beatQ.length&&beatQ[0].t<=ac.currentTime)cur=beatQ.shift();if(cur)document.querySelectorAll('#beat i').forEach((e,i)=>e.classList.toggle('on',i===cur.b))}
  if(stream)renderer.render(scene,cam);
  updateZones();drawOverlay(now);
@@ -777,10 +971,11 @@ $('#go').onclick=async()=>{
  startSetup('frame');
 };
 addEventListener('pointerdown',()=>{if(ac&&ac.state!=='running')ac.resume()});
-function setMode(m){stopT();mode=m;[['mFree','free'],['mMetro','metro'],['mGroove','groove']].forEach(([id,k])=>$('#'+id).classList.toggle('on',k===m));
- $('#tempo').classList.toggle('hide',m==='free');$('#groove').classList.toggle('hide',m!=='groove');$('#hud').classList.toggle('hide',m==='free');$('#beat').classList.toggle('hide',m==='free');
- if(m!=='free'&&ac)startT()}
-$('#mFree').onclick=()=>setMode('free');$('#mMetro').onclick=()=>setMode('metro');$('#mGroove').onclick=()=>setMode('groove');
+function setMode(m){stopT();stopLesson(true);mode=m;[['mFree','free'],['mMetro','metro'],['mGroove','groove'],['mLesson','lesson']].forEach(([id,k])=>$('#'+id).classList.toggle('on',k===m));
+ $('#tempo').classList.toggle('hide',m==='free'||m==='lesson');$('#groove').classList.toggle('hide',m!=='groove');$('#hud').classList.toggle('hide',m==='free');$('#beat').classList.toggle('hide',m==='free');
+ $('#lcard').classList.add('hide');$('#lessons').classList.toggle('hide',m!=='lesson');if(m==='lesson')renderLessonList();
+ if(m!=='free'&&m!=='lesson'&&ac)startT()}
+$('#mFree').onclick=()=>setMode('free');$('#mLesson').onclick=()=>setMode('lesson');$('#mMetro').onclick=()=>setMode('metro');$('#mGroove').onclick=()=>setMode('groove');
 const setBpm=b=>{settings.bpm=Math.max(40,Math.min(200,b));$('#bpmOut').textContent=settings.bpm;save();if(T.on)startT()};
 $('#slower').onclick=()=>setBpm(settings.bpm-4);$('#faster').onclick=()=>setBpm(settings.bpm+4);$('#bpmOut').textContent=settings.bpm;
 $('#groove').innerHTML=GROOVES.map((g,i)=>`<option value="${i}">${g.name}</option>`).join('');$('#groove').value=settings.groove;$('#groove').onchange=e=>{settings.groove=+e.target.value;save();if(T.on)startT()};
