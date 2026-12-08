@@ -59,7 +59,7 @@ input[type=range]{accent-color:var(--acc)}
   <ol>
    <li>Stand your phone or iPad sideways (landscape), 2–3&nbsp;m in front of your chair at about chest height, so it sees all of you, feet included.</li>
    <li>Sit like you're at a kit: feet flat, right foot where the kick pedal goes, left foot on the hi-hat pedal.</li>
-   <li>Keep the coloured bands near your stick tips. You'll hold them up to the camera once so it learns the colours.</li>
+   <li>Tape a small LED light to each stick tip (or wrap bright coloured tape there). You'll hold the tips up to the camera once so it learns them.</li>
   </ol>
   <button class="pri go" id="go" disabled>Loading the kit…</button>
   <div id="err" role="alert"></div>
@@ -117,7 +117,9 @@ body.idle #bar{opacity:0}
  <div class="row"><label for="sens">Hit sensitivity <output id="sensOut"></output></label><input type="range" id="sens" min="1" max="10" step="1"></div>
  <div class="row"><label for="look">Look-ahead <output id="lookOut"></output></label><input type="range" id="look" min="0" max="50" step="5"></div>
  <p class="help">Plays each hit a moment early, using your stick's speed, to hide the camera's delay.</p>
- <div class="row"><label for="tol">Stick colour match <output id="tolOut"></output></label><input type="range" id="tol" min="6" max="40" step="1"></div>
+ <div class="row"><label for="tips">Stick tips</label><select id="tips" style="width:100%;margin-top:4px"><option value="led">LED lights on the tips</option><option value="color">Coloured bands or tape</option></select></div>
+ <div class="row" id="ledRow"><label for="ledThr">LED brightness needed <output id="ledThrOut"></output></label><input type="range" id="ledThr" min="180" max="252" step="1"></div>
+ <div class="row" id="tolRow"><label for="tol">Stick colour match <output id="tolOut"></output></label><input type="range" id="tol" min="6" max="40" step="1"></div>
  <div class="row"><label for="vol">Volume <output id="volOut"></output></label><input type="range" id="vol" min="0" max="1.5" step="0.05"></div>
  <label class="ck"><input type="checkbox" id="feetCk"> Kick and hi-hat pedals with my feet</label>
  <label class="ck"><input type="checkbox" id="showCk"> Show what the camera is tracking</label>
@@ -136,8 +138,9 @@ const $=s=>document.querySelector(s);
 const store={get(k,d){try{const v=localStorage.getItem('airkit5.'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('airkit5.'+k,JSON.stringify(v))}catch(e){}}};
 const isIPad=/iPad/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const isPhone=/iPhone|Android.+Mobile/.test(navigator.userAgent);
-const DEF={dist:0,hgt:0,side:0,size:1,fov:isIPad?100:isPhone?72:65,sens:6,look:25,tol:16,vol:1,feet:true,show:false,guide:false,bpm:80,groove:0};
+const DEF={dist:0,hgt:0,side:0,size:1,fov:isIPad?100:isPhone?72:65,sens:6,look:25,tol:16,vol:1,feet:true,show:true,guide:false,bpm:80,groove:0,tips:'led',ledThr:235};
 const settings=Object.assign({},DEF,store.get('settings',{}));
+if(!settings.v2){settings.show=true;settings.tips=settings.tips||'led';settings.v2=1} // the tracking view is on by default from this version
 const save=()=>store.set('settings',settings);
 const NAMES={crash:'Crash',crash2:'Crash 2',ride:'Ride',hihat:'Hi-hat',tom1:'Tom 1',tom2:'Tom 2',tom3:'Tom 3',snare:'Snare',floor:'Floor tom',kick:'Kick'};
 // Blender object names in the Yamaha kit
@@ -365,7 +368,9 @@ let profs=store.get('profs',[]).map(prepP);
 const hueOf=(r,g,b,mx,c)=>60*(mx===r?((g-b)/c+6)%6:mx===g?(b-r)/c+2:(r-g)/c+4);
 const STEP=3;let MW=0,MH=0,M=null,LAB=null,STK=null;
 function trackColours(px){
- if(!profs.length)return[];
+ const led=settings.tips==='led';
+ if(!led&&!profs.length)return[];
+ if(led){const sp=ledSpots(px);return gateToHands(sp)||sp.slice(0,2)}
  MW=Math.floor(PW/STEP);MH=Math.floor(PH/STEP);const n=MW*MH;
  if(!M||M.length<n){M=new Uint8Array(n);LAB=new Int32Array(n);STK=new Int32Array(n)}
  const tol=settings.tol;
@@ -378,13 +383,57 @@ function trackColours(px){
    if(y>0&&M[q-MW]===col&&!LAB[q-MW]){LAB[q-MW]=nl;STK[sp++]=q-MW}if(y<MH-1&&M[q+MW]===col&&!LAB[q+MW]){LAB[q+MW]=nl;STK[sp++]=q+MW}}
   if(c>=2)blobs.push({u:(ax/c+.5)/MW,v:(ay/c+.5)/MH,n:c,col})}
  blobs.sort((a,b)=>b.n-a.n);
- // two colours: one per stick; one colour: the two biggest spots
+ const near=gateToHands(blobs);if(near)return near;
+ // no body in view: two colours, one per stick; one colour, the two biggest spots
  if(profs.length>=2){const out=[];for(const col of[1,2]){const b=blobs.find(o=>o.col===col);if(b)out.push(b)}return out}
  return blobs.slice(0,2);
 }
+// LED mode: the tips are the brightest small spots in the picture
+function ledSpots(px){
+ MW=Math.floor(PW/2);MH=Math.floor(PH/2);const n=MW*MH,thr=settings.ledThr;
+ if(!M||M.length<n){M=new Uint8Array(n);LAB=new Int32Array(n);STK=new Int32Array(n)}
+ for(let y=0,j=0;y<MH;y++)for(let x=0;x<MW;x++,j++){const i=((y*2)*PW+x*2)*4;M[j]=Math.max(px[i],px[i+1],px[i+2])>=thr?1:0}
+ LAB.fill(0,0,n);const blobs=[];let nl=0;
+ const maxN=body?Math.PI*Math.pow(.035*lens().fx/Math.max(.6,body.D-.4)*MW,2)+8:400; // no bigger than a lit tip
+ for(let j=0;j<n;j++){if(!M[j]||LAB[j])continue;nl++;let sp=0,c=0,ax=0,ay=0;STK[sp++]=j;LAB[j]=nl;
+  while(sp){const q=STK[--sp],x=q%MW,y=(q-x)/MW;c++;ax+=x;ay+=y;
+   if(x>0&&M[q-1]&&!LAB[q-1]){LAB[q-1]=nl;STK[sp++]=q-1}if(x<MW-1&&M[q+1]&&!LAB[q+1]){LAB[q+1]=nl;STK[sp++]=q+1}
+   if(y>0&&M[q-MW]&&!LAB[q-MW]){LAB[q-MW]=nl;STK[sp++]=q-MW}if(y<MH-1&&M[q+MW]&&!LAB[q+MW]){LAB[q+MW]=nl;STK[sp++]=q+MW}}
+  if(c>=1&&c<=maxN)blobs.push({u:(ax/c+.5)/MW,v:(ay/c+.5)/MH,n:c,col:1})}
+ return blobs.sort((a,b)=>b.n-a.n).slice(0,12);
+}
+// a stick tip is within arm's reach of a hand: keep the spot nearest each hand, one per hand
+// (sticks[0] is in your right hand, sticks[1] in your left)
+function hands(){if(!last)return null;const L=last.L,pick=(a,b)=>L[a].v>.3?L[a]:L[b].v>.3?L[b]:null;return[pick(20,16),pick(19,15)]}
+function gateToHands(B){
+ const H=hands();if(!H||!body||!(H[0]||H[1]))return null;
+ const L=last.L,k=lens().fx/Math.max(.8,body.D-.3),reach=.62*k,dist=(a,b)=>Math.hypot(a.u-b.u,(a.v-b.v)*VH/VW);
+ // where each tip should be: where that stick was a moment ago, or else along the forearm, a stick's length past the hand
+ const elbow=[L[14],L[13]],now=performance.now();
+ const expect=H.map((h,i)=>{if(!h)return null;const s=sticks[i];if(s.on&&now-s.seen<200)return{u:s.u,v:s.v,w:1};
+  const e=elbow[i];let dx=h.x-e.x,dy=(h.y-e.y)*VH/VW;const n=Math.hypot(dx,dy)||1;return{u:h.x+dx/n*.3*k,v:h.y+dy/n*.3*k*VW/VH,w:.6}});
+ const ok=(b,i)=>H[i]&&dist(b,{u:H[i].x,v:H[i].y})<reach;
+ const cost=(b,i)=>dist(b,expect[i])*expect[i].w;
+ let best=[null,null],bc=1e9;
+ const C=B.slice(0,8);
+ const opts=[null,...C.keys()];
+ for(const a of opts)for(const c of opts){if(a!==null&&a===c)continue;
+  let t=0,n=0;if(a!==null){if(!ok(C[a],0))continue;t+=cost(C[a],0);n++}if(c!==null){if(!ok(C[c],1))continue;t+=cost(C[c],1);n++}
+  t+=(2-n)*reach; // a missing tip costs as much as one at the edge of reach
+  if(t<bc){bc=t;best=[a===null?null:{...C[a],hand:0},c===null?null:{...C[c],hand:1}]}}
+ return best;
+}
+
 const cal={active:false,until:0,sample:false},CAL=[{u:.38,v:.45},{u:.62,v:.45}],CALR=.05;
-function startCal(){cal.active=true;cal.until=performance.now()+4000;toast('Hold one stick’s band inside each circle and keep still…',4200);$('#setupTip').classList.add('hide')}
+function startCal(){cal.active=true;cal.until=performance.now()+4000;toast(settings.tips==='led'?'Switch the tip lights on and hold one inside each circle…':'Hold one stick’s band inside each circle and keep still…',4200);$('#setupTip').classList.add('hide')}
 function finishCal(px){
+ if(settings.tips==='led'){
+  // the brightest point inside each circle; the threshold sits a little under the dimmer of the two
+  const peaks=CAL.map(c=>{const cx=c.u*PW,cy=c.v*PH,rr=CALR*PW;let m=0;for(let y=Math.max(0,Math.floor(cy-rr));y<=Math.min(PH-1,cy+rr);y++)for(let x=Math.max(0,Math.floor(cx-rr));x<=Math.min(PW-1,cx+rr);x++){if((x-cx)**2+(y-cy)**2>rr*rr)continue;const i=(y*PW+x)*4;m=Math.max(m,px[i],px[i+1],px[i+2])}return m});
+  const lo=Math.min(...peaks);
+  if(lo<190){toast('I couldn’t see a bright light in both circles. Check the LEDs are on, dim the room a little, and press Calibrate sticks again.',6500);return}
+  settings.ledThr=Math.max(190,Math.min(250,Math.round(lo*.9)));save();$('#ledThr').value=settings.ledThr;$('#ledThrOut').textContent=settings.ledThr;
+  toast('Got both lit tips. Play!',3500);return}
  const found=[];
  for(const c of CAL){const cx=c.u*PW,cy=c.v*PH,rr=CALR*PW,bins=new Float32Array(24),list=[];
   for(let y=Math.max(0,Math.floor(cy-rr));y<=Math.min(PH-1,cy+rr);y++)for(let x=Math.max(0,Math.floor(cx-rr));x<=Math.min(PW-1,cx+rr);x++){
@@ -415,9 +464,11 @@ function updateZones(){
 const mkS=()=>({on:false,u:0,v:0,vy:0,peak:0,t:0,seen:0,armed:{},pend:null,done:false});
 const sticks=[mkS(),mkS()];
 function strokes(B,now){
- const as=[null,null];
- if(profs.length>=2){for(const b of B)as[b.col-1]=b}
+ let as=[null,null];
+ if(B.length===2&&(B[0]===null||B[1]===null||B[0].hand!==undefined)){as=B}
+ else if(profs.length>=2&&settings.tips!=='led'){for(const b of B)if(b)as[b.col-1]=b}
  else{const cost=(s,b,i)=>s.on?Math.hypot(s.u-b.u,s.v-b.v):1+(i?b.u:1-b.u)*.1;
+  B=B.filter(Boolean);
   if(B.length===2){const c1=cost(sticks[0],B[0],0)+cost(sticks[1],B[1],1),c2=cost(sticks[0],B[1],0)+cost(sticks[1],B[0],1);as[0]=c1<=c2?B[0]:B[1];as[1]=c1<=c2?B[1]:B[0]}
   else if(B.length===1){if(cost(sticks[0],B[0],0)<=cost(sticks[1],B[0],1))as[0]=B[0];else as[1]=B[0]}}
  sticks.forEach((s,i)=>stick(s,as[i],now));
@@ -581,15 +632,39 @@ function drawOverlay(now){
    g2.strokeStyle=`rgba(255,255,255,${Math.min(.9,(1-u)*1.1)})`;g2.lineWidth=(2+(1-u)*2.5)*d;g2.beginPath();g2.ellipse(X(z.u),Y(z.v),z.hw*ov.width*k,(n.id==='kick'?z.hw*ov.width:Math.max(z.vh*ov.height,6*d))*k,0,0,7);g2.stroke()}
   if(at<T.start){g2.font=`${120*d}px Anton, sans-serif`;g2.textAlign='center';g2.textBaseline='middle';g2.fillStyle='#fff';g2.fillText(Math.ceil((T.start-at)/(stepDur()*4)),ov.width/2,ov.height*.4)}}
  for(const id in labels){const l=labels[id],age=(now-l.t)/1000;if(age>.9){delete labels[id];continue}const z=zoneOf(id);if(!z)continue;g2.globalAlpha=1-age/.9;text(l.text,X(z.u),Y(z.v)-30*d-age*30*d,l.col,17);g2.globalAlpha=1}
- if(settings.show){g2.fillStyle='#ffd166';for(const s of sticks)if(s.on){g2.beginPath();g2.arc(X(s.u),Y(s.v),7*d,0,7);g2.fill()}
-  g2.strokeStyle='rgba(255,255,255,.6)';g2.lineWidth=1.5*d;g2.setLineDash([5*d,5*d]);for(const z of zones){g2.beginPath();g2.moveTo(X(z.u-z.hw),Y(z.v));g2.lineTo(X(z.u+z.hw),Y(z.v));g2.stroke()}g2.setLineDash([]);
-  const fOk=now-foot.seen<400&&(foot.R.ok||foot.kneeR.ok);
-  text(!settings.feet?'Feet off':!fOk?'Feet not in view':`Feet tracked · hi-hat ${hatOpen>.6?'open':hatOpen>.25?'half open':'closed'}`,ov.width/2,ov.height-70*d,fOk?'#fff':'#ffb347',13,600);
-  text(`${Math.round(fps)} fps`,40*d,20*d,'#fff',12,600)}
+ if(settings.show)drawTracking(now,d);
  if(fit.active&&last){const L=last.L;g2.strokeStyle='rgba(255,255,255,.85)';g2.lineWidth=3*d;for(const[a,b]of BONES){if(L[a].v<.5||L[b].v<.5)continue;g2.beginPath();g2.moveTo(X(L[a].x),Y(L[a].y));g2.lineTo(X(L[b].x),Y(L[b].y));g2.stroke()}
   text('HOLD STILL · '+Math.max(1,Math.ceil((fit.until-now)/1000)),ov.width/2,ov.height*.85,'#fff',26)}
  if(cal.active){const left=Math.max(1,Math.ceil((cal.until-now)/1000));g2.lineWidth=3*d;g2.strokeStyle='#fff';g2.setLineDash([8*d,6*d]);
   for(const c of CAL){const r=CALR*ov.width;g2.beginPath();g2.arc(X(c.u),Y(c.v),r,0,7);g2.stroke()}g2.setLineDash([]);text(String(left),ov.width/2,Y(CAL[0].v),'#fff',34)}
+}
+const STICK_COL=['#ff5d73','#4cc9f0']; // right-hand stick, left-hand stick
+function line(x1,y1,x2,y2,col,w,d){g2.lineCap='round';g2.strokeStyle='rgba(0,0,0,.45)';g2.lineWidth=(w+2.5)*d;g2.beginPath();g2.moveTo(x1,y1);g2.lineTo(x2,y2);g2.stroke();g2.strokeStyle=col;g2.lineWidth=w*d;g2.beginPath();g2.moveTo(x1,y1);g2.lineTo(x2,y2);g2.stroke()}
+function dot(x,y,r,col,d){g2.fillStyle='rgba(0,0,0,.45)';g2.beginPath();g2.arc(x,y,(r+1.5)*d,0,7);g2.fill();g2.fillStyle=col;g2.beginPath();g2.arc(x,y,r*d,0,7);g2.fill()}
+function drawTracking(now,d){
+ // the drum surfaces a stick has to come down through
+ g2.strokeStyle='rgba(255,255,255,.55)';g2.lineWidth=1.5*d;g2.setLineDash([5*d,5*d]);
+ for(const z of zones){g2.beginPath();g2.moveTo(X(z.u-z.hw),Y(z.v));g2.lineTo(X(z.u+z.hw),Y(z.v));g2.stroke()}g2.setLineDash([]);
+ const L=last&&last.L,ok=i=>L&&L[i].v>.4;
+ // your arms
+ if(L)for(const[a,b]of[[11,13],[13,15],[12,14],[14,16],[11,12]])if(ok(a)&&ok(b))line(X(L[a].x),Y(L[a].y),X(L[b].x),Y(L[b].y),'rgba(255,255,255,.55)',2,d);
+ // each stick: from your hand to the tip it is following
+ const H=hands();
+ sticks.forEach((s,i)=>{if(!s.on)return;const col=STICK_COL[i],h=H&&H[i];
+  if(h)line(X(h.x),Y(h.y),X(s.u),Y(s.v),col,3,d);
+  dot(X(s.u),Y(s.v),7,col,d);
+  if(s.done&&now-s.t<120){g2.strokeStyle=col;g2.lineWidth=3*d;g2.beginPath();g2.arc(X(s.u),Y(s.v),16*d,0,7);g2.stroke()}});
+ if(H)H.forEach((h,i)=>{if(h)dot(X(h.x),Y(h.y),4,STICK_COL[i],d)});
+ // your feet on the pedals
+ if(L&&settings.feet){
+  if(ok(32))dot(X(L[32].x),Y(L[32].y),now-foot.lastKick<150?11:6,'#ffd166',d);
+  if(ok(31))dot(X(L[31].x),Y(L[31].y),6+hatOpen*5,'#3ecf8e',d);
+  if(ok(28)&&ok(32))line(X(L[28].x),Y(L[28].y),X(L[32].x),Y(L[32].y),'rgba(255,209,102,.8)',2,d);
+  if(ok(27)&&ok(31))line(X(L[27].x),Y(L[27].y),X(L[31].x),Y(L[31].y),'rgba(62,207,142,.8)',2,d);
+ }
+ const nSticks=sticks.filter(s=>s.on).length,fOk=now-foot.seen<400&&(foot.R.ok||foot.kneeR.ok);
+ const msg=`Sticks ${nSticks}/2 · ${!settings.feet?'feet off':fOk?'feet ✓ · hi-hat '+(hatOpen>.6?'open':hatOpen>.25?'half':'closed'):'feet not in view'} · ${Math.round(fps)} fps`;
+ g2.font=`600 ${13*d}px Inter, sans-serif`;g2.textAlign='left';g2.textBaseline='top';g2.lineWidth=4*d;g2.strokeStyle='rgba(0,0,0,.6)';g2.strokeText(msg,12*d,12*d);g2.fillStyle='#fff';g2.fillText(msg,12*d,12*d);
 }
 function setupChecks(){
  if(!last){$('#checks').innerHTML='<span>Looking for you…</span>';return}
@@ -635,6 +710,9 @@ const bind=(id,fmt,after)=>{const el=$('#'+id),out=$('#'+id+'Out');el.value=sett
 const cmF=v=>(v>0?'+':'')+Math.round(v*100)+' cm';
 bind('dist',cmF,placeKit);bind('hgt',cmF,placeKit);bind('side',cmF,placeKit);bind('size',v=>Math.round(v*100)+'%',placeKit);
 bind('fov',v=>v+'°',()=>{setCam();placeKit()});bind('sens',v=>v+'/10');bind('look',v=>v+' ms');bind('tol',v=>'±'+v+'°');bind('vol',v=>Math.round(v*100)+'%',()=>{if(master)master.gain.value=settings.vol});
+bind('ledThr',v=>String(v));
+const tipsUI=()=>{$('#ledRow').classList.toggle('hide',settings.tips!=='led');$('#tolRow').classList.toggle('hide',settings.tips==='led')};
+$('#tips').value=settings.tips;tipsUI();$('#tips').onchange=e=>{settings.tips=e.target.value;save();tipsUI();startCal()};
 for(const[id,k]of[['feetCk','feet'],['showCk','show'],['guideCk','guide']]){const el=$('#'+id);el.checked=settings[k];el.onchange=()=>{settings[k]=el.checked;save()}}
 const KEYS={a:'crash',s:'hihat',d:'snare',f:'tom1',g:'tom2',h:'tom3',j:'floor',k:'ride',l:'crash2'};
 addEventListener('keydown',e=>{if(e.repeat||e.target.tagName==='SELECT'||e.target.tagName==='INPUT')return;if(e.code==='Space'){e.preventDefault();hit('kick',.85,'key');return}const id=KEYS[e.key.toLowerCase()];if(id)hit(id,.8,'key')});
