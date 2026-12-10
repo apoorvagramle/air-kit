@@ -67,7 +67,7 @@ input[type=range]{accent-color:var(--acc)}
   <ol>
    <li>Stand your phone or iPad sideways (landscape), 2–3&nbsp;m in front of your chair at about chest height, so it sees all of you, feet included.</li>
    <li>Sit like you're at a kit: feet flat, right foot where the kick pedal goes, left foot on the hi-hat pedal.</li>
-   <li>Tape a small LED light to each stick tip (or wrap bright coloured tape there). You'll hold the tips up to the camera once so it learns them.</li>
+   <li>Just use your sticks, nothing on them. It finds each stick coming out of your hand and follows its tip. A plain background behind your hands helps.</li>
   </ol>
   <button class="pri go" id="go" disabled>Loading the kit…</button>
   <div id="err" role="alert"></div>
@@ -167,10 +167,11 @@ body.idle #bar{opacity:0}
  <div class="row"><label for="sens">Hit sensitivity <output id="sensOut"></output></label><input type="range" id="sens" min="1" max="10" step="1"></div>
  <div class="row"><label for="look">Look-ahead <output id="lookOut"></output></label><input type="range" id="look" min="0" max="50" step="5"></div>
  <p class="help">Plays each hit a moment early, using your stick's speed, to hide the camera's delay.</p>
- <div class="row"><label for="tips">Stick tips</label><select id="tips" style="width:100%;margin-top:4px"><option value="led">LED lights on the tips</option><option value="color">Coloured bands or tape</option></select></div>
+ <div class="row"><label for="tips">Stick tips</label><select id="tips" style="width:100%;margin-top:4px"><option value="stick">Just the sticks (nothing on them)</option><option value="led">LED lights on the tips</option><option value="color">Coloured bands or tape</option></select></div>
  <div class="row" id="ledRow"><label for="ledThr">LED brightness needed <output id="ledThrOut"></output></label><input type="range" id="ledThr" min="180" max="252" step="1"></div>
  <div class="row" id="tolRow"><label for="tol">Stick colour match <output id="tolOut"></output></label><input type="range" id="tol" min="6" max="40" step="1"></div>
  <div class="row"><label for="vol">Volume <output id="volOut"></output></label><input type="range" id="vol" min="0" max="1.5" step="0.05"></div>
+ <label class="ck"><input type="checkbox" id="followCk"> Kit moves with me if I shift on my chair</label>
  <label class="ck"><input type="checkbox" id="feetCk"> Kick and hi-hat pedals with my feet</label>
  <label class="ck"><input type="checkbox" id="showCk"> Show what the camera is tracking</label>
  <label class="ck"><input type="checkbox" id="guideCk"> Play the groove along with me</label>
@@ -188,8 +189,9 @@ const $=s=>document.querySelector(s);
 const store={get(k,d){try{const v=localStorage.getItem('airkit5.'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('airkit5.'+k,JSON.stringify(v))}catch(e){}}};
 const isIPad=/iPad/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const isPhone=/iPhone|Android.+Mobile/.test(navigator.userAgent);
-const DEF={dist:0,hgt:0,side:0,size:1,fov:isIPad?100:isPhone?72:65,sens:6,look:25,tol:16,vol:1,feet:true,show:true,guide:false,bpm:80,groove:0,tips:'led',ledThr:235};
+const DEF={dist:0,hgt:0,side:0,size:1,fov:isIPad?100:isPhone?72:65,sens:6,look:25,tol:16,vol:1,feet:true,show:true,guide:false,bpm:80,groove:0,tips:'stick',ledThr:235,follow:true};
 const settings=Object.assign({},DEF,store.get('settings',{}));
+if(!settings.v3){settings.tips='stick';settings.follow=true;settings.v3=1;settings.v2=1}
 if(!settings.v2){settings.show=true;settings.tips=settings.tips||'led';settings.v2=1} // the tracking view is on by default from this version
 const save=()=>store.set('settings',settings);
 const NAMES={crash:'Crash',crash2:'Crash 2',ride:'Ride',hihat:'Hi-hat',tom1:'Tom 1',tom2:'Tom 2',tom3:'Tom 3',snare:'Snare',floor:'Floor tom',kick:'Kick'};
@@ -397,7 +399,7 @@ function onFrame(now){
  if(PROC.width!==PW||PROC.height!==PH){PROC.width=PW;PROC.height=PH}
  pctx.drawImage(video,0,0,PW,PH);
  const img=pctx.getImageData(0,0,PW,PH).data;
- if(setup.phase==='sticks')autoCal(img,now);
+ if(setup.phase==='sticks'&&settings.tips!=='stick')autoCal(img,now);
  if(poseReady){
   let r=null;try{r=pose.detectForVideo(PROC,now)}catch(e){}
   if(r&&r.landmarks&&r.landmarks[0]){
@@ -408,11 +410,106 @@ function onFrame(now){
   }else last=null;
   if(r&&r.segmentationMasks)r.segmentationMasks.forEach(m=>m.close());
  }
- const tips=trackColours(img);
+ const tips=settings.tips==='stick'?trackSticks(now):trackColours(img);
+ if(last&&body&&!busyFit())followBody(now);
  const busy=setup.phase==='frame'||setup.phase==='hold';
+ if(setup.phase==='sticks'&&settings.tips==='stick')stickCal(tips,now);
  if(!busy&&setup.phase!=='sticks'&&body)strokes(tips,now);
  if(last&&body&&!busy)feet(now);
  buildDepth();
+}
+
+const busyFit=()=>setup.phase==='frame'||setup.phase==='hold';
+/* ---------- your sticks, found in the picture: a long thin straight thing coming out of each fist ---------- */
+const SK={can:document.createElement('canvas'),col:[null,null],prev:[null,null],good:[null,null],lastDet:[0,0]};
+SK.ctx=SK.can.getContext('2d',{willReadFrequently:true});
+function pxPerM(){ // picture pixels per metre around your hands
+ if(body)return lens().fx*VW/Math.max(.6,body.D-.3);
+ const L=last.L;return Math.max(40,Math.hypot((L[11].x-L[12].x)*VW,(L[11].y-L[12].y)*VH)/.36*1.15)}
+function trackSticks(now){
+ const out=[null,null];if(!last)return out;
+ const L=last.L,ppm=pxPerM(),vis=i=>L[i].v>.3;
+ // [wrist, pinky, index, thumb, elbow] for your right hand, then your left
+ [[16,18,20,22,14],[15,17,19,21,13]].forEach(([w,p,ix,th,el],h)=>{
+  if(!vis(w)&&!vis(ix)){out[h]=predictTip(h,null,now);return}
+  const tipPts=[ix,th,p].filter(vis).map(i=>L[i]);if(!tipPts.length)tipPts.push(L[w]);
+  let gx=0,gy=0;tipPts.forEach(q=>{gx+=q.x;gy+=q.y});gx=(gx/tipPts.length*.75+L[w].x*.25)*VW;gy=(gy/tipPts.length*.75+L[w].y*.25)*VH;
+  const grip={x:gx,y:gy},det=findStick(h,grip,L[el].v>.3?{x:L[el].x*VW,y:L[el].y*VH}:null,ppm,now);
+  out[h]=det&&(det.conf>=.22||!SK.good[h]||now-SK.good[h].t>300)?det:predictTip(h,grip,now); // a faint guess right after a clear sighting: trust the clear one
+ });
+ return out;
+}
+function findStick(h,G,E,ppm,now){
+ const R0=Math.ceil(.42*ppm),S=2*R0;if(S<24)return null;
+ if(SK.can.width<S||SK.can.height<S){SK.can.width=SK.can.height=Math.min(900,Math.max(S,SK.can.width))}
+ const ctx=SK.ctx;ctx.clearRect(0,0,S,S);
+ try{ctx.drawImage(video,G.x-R0,G.y-R0,S,S,0,0,S,S)}catch(e){return null}
+ const D=ctx.getImageData(0,0,S,S).data;
+ const smp=(x,y,o)=>{x=x|0;y=y|0;if(x<0||y<0||x>=S||y>=S)return false;const i=(y*S+x)*4;if(D[i+3]<200)return false;o[0]=D[i];o[1]=D[i+1];o[2]=D[i+2];return true};
+ const dist=(a,b)=>Math.abs(a[0]-b[0])+Math.abs(a[1]-b[1])+Math.abs(a[2]-b[2]);
+ const w=Math.max(2,.013*ppm),k=Math.max(4,2.4*w+2),st=Math.max(1.5,w*.8),r0=.055*ppm,r1=.36*ppm,startTol=.05*ppm,gapMax=Math.max(3,Math.round(.07*ppm/st));
+ const col=SK.col[h],c=[0,0,0],c2=[0,0,0],a=[0,0,0],b=[0,0,0],TAU=42;
+ const prev=SK.prev[h],recent=prev&&now-prev.t<220;
+ const thE=E?Math.atan2(E.y-G.y,E.x-G.x):null;
+ const ray=(off,th)=>{ // score one straight line from near your fist; off shifts it sideways (the fist centre is only a guess)
+  const dx=Math.cos(th),dy=Math.sin(th),nx=-dy,ny=dx,ox=R0+nx*off,oy=R0+ny*off;
+  let sum=0,first=-1,lastR=-1,gap=0,n=0,cr=0,cg=0,cb=0;
+  for(let r=r0;r<=r1;r+=st){
+   const x=ox+dx*r,y=oy+dy*r;
+   if(!smp(x,y,c))break;if(smp(x+nx*w*.35,y+ny*w*.35,c2)){c[0]=(c[0]+c2[0])/2;c[1]=(c[1]+c2[1])/2;c[2]=(c[2]+c2[2])/2}
+   if(!smp(x+nx*k,y+ny*k,a)||!smp(x-nx*k,y-ny*k,b))break;
+   let resp=Math.min(dist(c,a),dist(c,b));                      // differs from BOTH sides: a thin bar, not an edge
+   if(col)resp*=.35+.65*Math.exp(-Math.pow(dist(c,col)/70,2));  // and looks like your stick
+   if(resp>TAU){if(first<0)first=r;lastR=r;gap=0;sum+=resp;n++;cr+=c[0];cg+=c[1];cb+=c[2]}
+   else{if(first<0){if(r>r0+startTol)break}else if(++gap>gapMax)break}
+  }
+  if(first<0||lastR-r0<.07*ppm||n<4)return null;
+  let sc=sum*(n*st/(lastR-first+st));
+  if(recent){let d=Math.abs(th-prev.th)%(2*Math.PI);if(d>Math.PI)d=2*Math.PI-d;sc*=1-Math.min(.4,d*.25)}
+  return{sc,th,off,len:lastR,n,col:[cr/n,cg/n,cb/n]};
+ };
+ const offs=[],om=.03*ppm;for(let o=-om;o<=om+.01;o+=Math.max(2,w))offs.push(o);
+ let best=null;
+ // look near where the stick was first; if it isn't there (a fast stroke), look all the way round
+ // look all the way round every frame (a fast stroke can swing the stick a long way), preferring where it just was
+ for(const full of[true]){
+  const lo=-Math.PI,hi=Math.PI,step=.065;
+  for(let th=lo;th<=hi;th+=step){
+   if(thE!==null){let d=Math.abs(th-thE)%(2*Math.PI);if(d>Math.PI)d=2*Math.PI-d;if(d<.95)continue} // not back along your forearm
+   for(const o of offs){const q=ray(o,th);if(q&&(!best||q.sc>best.sc))best=q}}}
+ // fine-tune the best line
+ if(best)for(let it=0;it<2;it++){const b0=best;for(const dth of[-.024,-.012,.012,.024])for(const dof of[-w*.5,0,w*.5]){const q=ray(b0.off+dof,b0.th+dth);if(q&&q.sc>best.sc)best=q}}
+ if(!best)return null;
+ const conf=Math.min(1,best.sc/((r1-r0)/st*95));
+ if(conf<.1)return null;
+ SK.prev[h]={th:best.th,len:best.len,off:best.off,t:now,conf};SK.lastDet[h]=now;if(conf>=.3)SK.good[h]=SK.prev[h];
+ if(conf>(col?.3:.45)){if(!col)SK.col[h]=best.col.slice();else for(let i=0;i<3;i++)col[i]+=(best.col[i]-col[i])*.08}
+ const tx=G.x-Math.sin(best.th)*best.off+Math.cos(best.th)*best.len,ty=G.y+Math.cos(best.th)*best.off+Math.sin(best.th)*best.len;
+ return{u:tx/VW,v:ty/VH,gu:G.x/VW,gv:G.y/VH,hand:h,conf,pred:false};
+}
+// the stick moves too fast to see (motion blur): keep it where it was, held in your hand
+function predictTip(h,G,now){
+ const p=SK.good[h];if(!p||!G||now-p.t>350)return null;
+ return{u:(G.x-Math.sin(p.th)*p.off+Math.cos(p.th)*p.len)/VW,v:(G.y+Math.cos(p.th)*p.off+Math.sin(p.th)*p.len)/VH,gu:G.x/VW,gv:G.y/VH,hand:h,conf:0,pred:true};
+}
+// setup for plain sticks: just hold them up so it can see them
+function stickCal(t,now){
+ setup.calBoth=[0,1].map(i=>!!(t[i]&&!t[i].pred&&t[i].conf>.25));
+ if(!setup.calBoth.every(Boolean)){setup.stickSince=0;return}
+ if(!setup.stickSince){setup.stickSince=now;return}
+ if(now-setup.stickSince>800){settings.stickCal=1;save();setup.phase=null;$('#setupTip').classList.add('hide');chime(true);say('Got both sticks. You’re ready to play!',true);toast('Ready! Play when you like.',3000)}
+}
+// the kit stays around you if you shift on your chair
+const follow={buf:[],t:0};
+function followBody(now){
+ if(!settings.follow)return;follow.buf.push({L:last.L,W:last.W});if(follow.buf.length>20)follow.buf.shift();
+ if(now-follow.t<500||follow.buf.length<10)return;follow.t=now;
+ const r=fitFrom(follow.buf);if(r.err)return;const n=r.body,o=body;
+ const dx=n.hip[0]-o.hip[0],dz=n.hip[2]-o.hip[2];
+ if(Math.hypot(dx,dz)<.08)return;                       // small leans while you play don't move the kit
+ o.hip[0]+=dx*.35;o.hip[2]+=dz*.35;o.D+=(n.D-o.D)*.35;
+ if(Math.abs(n.floorY-o.floorY)>.12)o.floorY+=(n.floorY-o.floorY)*.35;
+ placeKit();
 }
 
 /* ---------- your sticks: the coloured bands near the tips ---------- */
@@ -528,7 +625,7 @@ function strokes(B,now){
   B=B.filter(Boolean);
   if(B.length===2){const c1=cost(sticks[0],B[0],0)+cost(sticks[1],B[1],1),c2=cost(sticks[0],B[1],0)+cost(sticks[1],B[0],1);as[0]=c1<=c2?B[0]:B[1];as[1]=c1<=c2?B[1]:B[0]}
   else if(B.length===1){if(cost(sticks[0],B[0],0)<=cost(sticks[1],B[0],1))as[0]=B[0];else as[1]=B[0]}}
- sticks.forEach((s,i)=>stick(s,as[i],now));
+ sticks.forEach((s,i)=>settings.tips==='stick'?stickHit(s,as[i],now):stick(s,as[i],now));
 }
 function stick(s,b,now){
  if(!b){if(s.pend&&now-s.pend.t>50){fire(s.pend);s.pend=null;s.done=true}if(s.on&&now-s.seen>160){s.on=false;s.pend=null}return}
@@ -563,6 +660,42 @@ function stick(s,b,now){
  if(speed<.2&&!s.pend)s.peak=0;
 }
 function fire(h){hit(h.z.id,h.v,'cam')}
+// plain sticks: a drum sounds when the tip comes down fast and STOPS on it (or, when it's seen clearly, as it passes through the head)
+function stickHit(s,b,now){
+ if(!b){if(s.on&&now-s.seen>300)s.on=false;return}
+ s.gu=b.gu;s.gv=b.gv;s.pred=b.pred;s.conf=b.conf;
+ const vpm=lens().fy/Math.max(.8,(body?body.D:2)-.35),cm=(z,c)=>c*.01*z.vpm;
+ if(!s.on||now-s.seen>300){Object.assign(s,{on:true,u:b.u,v:b.v,vy:0,peak:0,peakT:0,low:b.v,t:now,seen:now,done:false,hitV:0,glitch:0,pc:b.conf,top:b.v,lastHit:0});return}
+ const dt=Math.max(.008,(now-s.t)/1000);
+ // a sudden jump faster than a real stick can move is a tracking slip, not a stroke
+ const jump=Math.hypot(b.u-s.u,(b.v-s.v)*VH/VW)*VW/VH/vpm/dt,gj=s.gu0===undefined?0:Math.hypot(b.gu-s.gu0,(b.gv-s.gv0)*VH/VW)*VW/VH/vpm;s.gu0=b.gu;s.gv0=b.gv;
+ if((jump>16||gj>.15)&&!b.pred){if(gj>.15)s.glitch=2; // the body tracker lost and re-found your hand
+ if(++s.glitch>=2)Object.assign(s,{u:b.u,v:b.v,vy:0,peak:0,low:b.v,top:b.v,t:now,seen:now,done:true,hitV:b.v,glitch:0});return}s.glitch=0; // it really is over there now: pick it up again, without a hit
+ const a=b.pred?.5:b.conf>.4?.9:.7,pv=s.v,u=s.u+(b.u-s.u)*a,v=pv+(b.v-pv)*a;
+ const raw=(v-pv)/dt/vpm;s.vy=s.vy*.3+((v-pv)/dt)*.7;Object.assign(s,{u,v,t:now,seen:now});
+ const speed=s.vy/vpm,minSpeed=2.1-.15*settings.sens,col=z=>Math.abs(u-z.u)<=z.hw*1.1;
+ if(s.done&&v<s.hitV-.035*vpm&&now-s.lastHit>60){s.done=false;s.top=v;s.peak=0;s.low=v} // the stick has gone back up: ready for the next stroke
+ if(!s.done)s.top=Math.min(s.top,v);
+ const drop=y=>(y-s.top)/vpm; // how far the tip has come down in this stroke, in metres
+ if(!s.done&&speed>minSpeed){if(speed>s.peak){s.peak=speed}s.peakT=now;s.low=Math.max(s.low,v)}
+ const strike=z=>{s.done=true;s.hitV=v;s.lastHit=now;s.peak=0;fire({z,v:Math.min(1,.3+(Math.max(speed,s.peak)-minSpeed)/5)})};
+ // seen clearly and going fast: hit as it reaches the head (lowest latency), unless another drum sits right below
+ if(!s.done&&!b.pred&&b.conf>.3&&speed>minSpeed*1.25){
+  const vp=v+Math.max(0,s.vy)*settings.look/1000;
+  // the lowest head it reaches this frame (a fast stroke can pass a tom's line on its way to the snare)
+  const hitZ=zones.filter(z=>col(z)&&pv<z.v&&vp>=z.v&&v>z.v-cm(z,8)).sort((p,q)=>q.v-p.v)[0];
+  if(hitZ&&drop(vp)>.05&&!zones.some(o=>o!==hitZ&&o.v>hitZ.v+.01&&o.v<hitZ.v+.12&&col(o)))strike(hitZ);
+ }
+ // the stroke ends: it was coming down fast a moment ago and has now stopped or turned back up
+ if(!s.done&&(b.pred||b.conf>=.25)&&s.peak>minSpeed&&now-s.peakT<320&&(raw<s.peak*.3||speed<s.peak*.35)){
+  const y=Math.max(v,s.low);let best=null,bd=1e9;
+  for(const z of zones){if(!col(z))continue;const top=z.v-cm(z,5),bot=z.v+z.vh+cm(z,12);if(y>=top&&y<=bot){const dd=Math.abs(y-z.v)/z.vpm*100+Math.abs(u-z.u)/z.hw*4;if(dd<bd){bd=dd;best=z}}}
+  if(best&&drop(y)>.05)strike(best);else{s.done=true;s.hitV=v;s.lastHit=now} // a fast move that stopped in mid-air: nothing to hit
+  s.peak=0;s.low=v;
+ }
+ if(speed<.2){s.peak=0;s.low=v}
+ s.pc=b.pred?0:b.conf;
+}
 
 /* ---------- your feet: right foot on the kick pedal, left foot on the hi-hat pedal ---------- */
 const foot={R:{},L:{},kneeR:{},lastKick:0,seen:0};
@@ -828,7 +961,8 @@ function tip(step,text,good){$('#setupTip').classList.remove('hide');$('#setupTi
 function startSetup(phase){
  setup.started=true;setup.phase=phase;setup.okSince=0;setup.stickSince=0;setup.issue='';fit.samples=[];
  $('#skipSticks').classList.toggle('hide',phase!=='sticks');$('#checks').innerHTML='';
- if(phase==='sticks'){const led=settings.tips==='led';tip('Step 2 of 2 · sticks',led?'Switch on the tip lights and hold one inside each circle.':'Hold one stick tip inside each circle.');say(led?'Now switch on your stick lights, and hold one inside each circle.':'Now hold one stick tip inside each circle.',true)}
+ if(phase==='sticks'&&settings.tips==='stick'){tip('Step 2 of 2 · sticks','Hold both sticks up in front of you, pointing out to the sides, so I can see them.');say('Now hold both sticks up in front of you, so I can see them.',true)}
+ else if(phase==='sticks'){const led=settings.tips==='led';tip('Step 2 of 2 · sticks',led?'Switch on the tip lights and hold one inside each circle.':'Hold one stick tip inside each circle.');say(led?'Now switch on your stick lights, and hold one inside each circle.':'Now hold one stick tip inside each circle.',true)}
  else{tip('Step 1 of 2 · your position','Looking for you…');say('Let’s set up your kit. Sit on your chair, facing the phone.',true)}
 }
 // what the camera can see of you right now, and the one thing to fix first
@@ -858,7 +992,7 @@ function setupStep(now){
  const rot=portrait()&&$('#card').classList.contains('hide'); // the app is running and the device is upright
  $('#rotate').classList.toggle('hide',!rot);
  if(rot){say('Please turn your phone sideways.');return}
- if(setup.phase==='sticks'){$('#checks').innerHTML=['Left circle','Right circle'].map((t,i)=>`<span class="${setup.calBoth[i]?'ok':''}">${setup.calBoth[i]?'✓':'○'} ${t}</span>`).join('');return}
+ if(setup.phase==='sticks'){$('#checks').innerHTML=(settings.tips==='stick'?['Right stick','Left stick']:['Left circle','Right circle']).map((t,i)=>`<span class="${setup.calBoth[i]?'ok':''}">${setup.calBoth[i]?'✓':'○'} ${t}</span>`).join('');return}
  if(setup.phase!=='frame'&&setup.phase!=='hold')return;
  const c=bodyChecks();
  $('#checks').innerHTML=c.list.map(([t,ok])=>`<span class="${ok?'ok':''}">${ok?'✓':'○'} ${t}</span>`).join('');
@@ -874,8 +1008,8 @@ function setupStep(now){
   const r=fitFrom(fit.samples);
   if(r.err){setup.phase='frame';setup.okSince=0;fit.samples=[];return}
   body=r.body;store.set('body',body);placeKit();chime(true);
-  const ledDone=settings.tips==='led'&&settings.ledCal,colDone=settings.tips!=='led'&&profs.length;
-  if(ledDone||colDone){setup.phase=null;$('#setupTip').classList.add('hide');say('Your kit is ready. Play when you like!',true)}
+  const ledDone=settings.tips==='led'&&settings.ledCal,colDone=settings.tips==='color'&&profs.length,stickDone=settings.tips==='stick'&&settings.stickCal;
+  if(ledDone||colDone||stickDone){setup.phase=null;$('#setupTip').classList.add('hide');say('Your kit is ready. Play when you like!',true)}
   else{say('Your kit is ready.',true);setTimeout(()=>startSetup('sticks'),1400);setup.phase='wait'}
  }
 }
@@ -913,7 +1047,7 @@ function drawOverlay(now){
   if(setup.phase==='hold'){const p=Math.min(1,1-(setup.holdUntil-now)/1500),cx=ov.width/2,cy=ov.height*.82,r=26*d;
    g2.lineWidth=5*d;g2.strokeStyle='rgba(255,255,255,.25)';g2.beginPath();g2.arc(cx,cy,r,0,7);g2.stroke();
    g2.strokeStyle='#3ecf8e';g2.beginPath();g2.arc(cx,cy,r,-Math.PI/2,-Math.PI/2+p*Math.PI*2);g2.stroke()}}
- if(setup.phase==='sticks'){g2.lineWidth=3*d;
+ if(setup.phase==='sticks'&&settings.tips!=='stick'){g2.lineWidth=3*d;
   CAL.forEach((c,i)=>{const r=CALR*ov.width,ok=setup.calBoth[i];g2.strokeStyle=ok?'#3ecf8e':'#fff';g2.setLineDash(ok?[]:[8*d,6*d]);g2.beginPath();g2.arc(X(c.u),Y(c.v),r,0,7);g2.stroke()});g2.setLineDash([])}
 }
 const STICK_COL=['#ff5d73','#4cc9f0']; // right-hand stick, left-hand stick
@@ -929,7 +1063,8 @@ function drawTracking(now,d){
  // each stick: from your hand to the tip it is following
  const H=hands();
  sticks.forEach((s,i)=>{if(!s.on)return;const col=STICK_COL[i],h=H&&H[i];
-  if(h)line(X(h.x),Y(h.y),X(s.u),Y(s.v),col,3,d);
+  if(s.gu!==undefined&&settings.tips==='stick'){if(s.pred)g2.setLineDash([6*d,6*d]);line(X(s.gu),Y(s.gv),X(s.u),Y(s.v),col,s.pred?2:4,d);g2.setLineDash([])}
+  else if(h)line(X(h.x),Y(h.y),X(s.u),Y(s.v),col,3,d);
   dot(X(s.u),Y(s.v),7,col,d);
   if(s.done&&now-s.t<120){g2.strokeStyle=col;g2.lineWidth=3*d;g2.beginPath();g2.arc(X(s.u),Y(s.v),16*d,0,7);g2.stroke()}});
  if(H)H.forEach((h,i)=>{if(h)dot(X(h.x),Y(h.y),4,STICK_COL[i],d)});
@@ -940,7 +1075,7 @@ function drawTracking(now,d){
   if(ok(28)&&ok(32))line(X(L[28].x),Y(L[28].y),X(L[32].x),Y(L[32].y),'rgba(255,209,102,.8)',2,d);
   if(ok(27)&&ok(31))line(X(L[27].x),Y(L[27].y),X(L[31].x),Y(L[31].y),'rgba(62,207,142,.8)',2,d);
  }
- const nSticks=sticks.filter(s=>s.on).length,fOk=now-foot.seen<400&&(foot.R.ok||foot.kneeR.ok);
+ const nSticks=sticks.filter(s=>s.on&&(settings.tips!=='stick'||!s.pred)).length,fOk=now-foot.seen<400&&(foot.R.ok||foot.kneeR.ok);
  const msg=`Sticks ${nSticks}/2 · ${!settings.feet?'feet off':fOk?'feet ✓ · hi-hat '+(hatOpen>.6?'open':hatOpen>.25?'half':'closed'):'feet not in view'} · ${Math.round(fps)} fps`;
  g2.font=`600 ${13*d}px Inter, sans-serif`;g2.textAlign='left';g2.textBaseline='top';g2.lineWidth=4*d;g2.strokeStyle='rgba(0,0,0,.6)';g2.strokeText(msg,12*d,12*d);g2.fillStyle='#fff';g2.fillText(msg,12*d,12*d);
 }
@@ -987,9 +1122,9 @@ const cmF=v=>(v>0?'+':'')+Math.round(v*100)+' cm';
 bind('dist',cmF,placeKit);bind('hgt',cmF,placeKit);bind('side',cmF,placeKit);bind('size',v=>Math.round(v*100)+'%',placeKit);
 bind('fov',v=>v+'°',()=>{setCam();placeKit()});bind('sens',v=>v+'/10');bind('look',v=>v+' ms');bind('tol',v=>'±'+v+'°');bind('vol',v=>Math.round(v*100)+'%',()=>{if(master)master.gain.value=settings.vol});
 bind('ledThr',v=>String(v));
-const tipsUI=()=>{$('#ledRow').classList.toggle('hide',settings.tips!=='led');$('#tolRow').classList.toggle('hide',settings.tips==='led')};
+const tipsUI=()=>{$('#ledRow').classList.toggle('hide',settings.tips!=='led');$('#tolRow').classList.toggle('hide',settings.tips!=='color')};
 $('#tips').value=settings.tips;tipsUI();$('#tips').onchange=e=>{settings.tips=e.target.value;save();tipsUI();startSetup('sticks')};
-for(const[id,k]of[['feetCk','feet'],['showCk','show'],['guideCk','guide']]){const el=$('#'+id);el.checked=settings[k];el.onchange=()=>{settings[k]=el.checked;save()}}
+for(const[id,k]of[['followCk','follow'],['feetCk','feet'],['showCk','show'],['guideCk','guide']]){const el=$('#'+id);el.checked=settings[k];el.onchange=()=>{settings[k]=el.checked;save()}}
 const KEYS={a:'crash',s:'hihat',d:'snare',f:'tom1',g:'tom2',h:'tom3',j:'floor',k:'ride',l:'crash2'};
 addEventListener('keydown',e=>{if(e.repeat||e.target.tagName==='SELECT'||e.target.tagName==='INPUT')return;if(e.code==='Space'){e.preventDefault();hit('kick',.85,'key');return}const id=KEYS[e.key.toLowerCase()];if(id)hit(id,.8,'key')});
 let idleT;addEventListener('pointerdown',()=>{document.body.classList.remove('idle');clearTimeout(idleT);idleT=setTimeout(()=>{if($('#settings').classList.contains('hide'))document.body.classList.add('idle')},6000)});
