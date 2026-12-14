@@ -167,6 +167,11 @@ body.idle #bar{opacity:0}
  <div class="row"><label for="sens">Hit sensitivity <output id="sensOut"></output></label><input type="range" id="sens" min="1" max="10" step="1"></div>
  <div class="row"><label for="look">Look-ahead <output id="lookOut"></output></label><input type="range" id="look" min="0" max="50" step="5"></div>
  <p class="help">Plays each hit a moment early, using your stick's speed, to hide the camera's delay.</p>
+ <div class="row"><label for="stickLen">Stick length past your grip <output id="stickLenOut"></output></label><input type="range" id="stickLen" min="0.2" max="0.45" step="0.01"></div>
+ <p class="help">Measure from where you hold the stick to its tip. This is how it works out how far out toward the drums your tip is.</p>
+ <div class="row"><label for="model">Body tracker</label><select id="model" style="width:100%;margin-top:4px"><option value="lite">Fast (less lag)</option><option value="full">Accurate (slower)</option></select></div>
+ <label class="ck"><input type="checkbox" id="tapCk"> Tap mode: I play on cushions or a practice pad</label>
+ <p class="help">The mic hears the exact moment each stick lands, and the camera says which drum. This gives the least lag. Use headphones so the mic doesn't hear the drum sounds.</p>
  <div class="row"><label for="tips">Stick tips</label><select id="tips" style="width:100%;margin-top:4px"><option value="stick">Just the sticks (nothing on them)</option><option value="led">LED lights on the tips</option><option value="color">Coloured bands or tape</option></select></div>
  <div class="row" id="ledRow"><label for="ledThr">LED brightness needed <output id="ledThrOut"></output></label><input type="range" id="ledThr" min="180" max="252" step="1"></div>
  <div class="row" id="tolRow"><label for="tol">Stick colour match <output id="tolOut"></output></label><input type="range" id="tol" min="6" max="40" step="1"></div>
@@ -189,7 +194,7 @@ const $=s=>document.querySelector(s);
 const store={get(k,d){try{const v=localStorage.getItem('airkit5.'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('airkit5.'+k,JSON.stringify(v))}catch(e){}}};
 const isIPad=/iPad/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const isPhone=/iPhone|Android.+Mobile/.test(navigator.userAgent);
-const DEF={dist:0,hgt:0,side:0,size:1,fov:isIPad?100:isPhone?72:65,sens:6,look:25,tol:16,vol:1,feet:true,show:true,guide:false,bpm:80,groove:0,tips:'stick',ledThr:235,follow:true};
+const DEF={dist:0,hgt:0,side:0,size:1,fov:isIPad?100:isPhone?72:65,sens:6,look:25,tol:16,vol:1,feet:true,show:true,guide:false,bpm:80,groove:0,tips:'stick',ledThr:235,follow:true,stickLen:.32,model:'lite',tap:false};
 const settings=Object.assign({},DEF,store.get('settings',{}));
 if(!settings.v3){settings.tips='stick';settings.follow=true;settings.v3=1;settings.v2=1}
 if(!settings.v2){settings.show=true;settings.tips=settings.tips||'led';settings.v2=1} // the tracking view is on by default from this version
@@ -358,7 +363,7 @@ function chokeHat(){if(!ac)return;const t=ac.currentTime;while(openVoices.length
 const latencyComp=()=>1.5/Math.max(15,fps||30)+.04; // camera frame time and processing
 function hit(id,v,src){
  play(id,v);const pid=id==='hhpedal'?'hihat':id,p=info&&info.pieces[pid];if(p&&id!=='hhpedal')p.anim={t:0,v:Math.min(1,v)};
- if(ac)judge(pid,ac.currentTime-(src==='key'?.02:latencyComp()));
+ if(ac)judge(pid,ac.currentTime-(src==='key'||src==='tap'?.02:latencyComp()));
  if(meet.active)meetHit(pid);
 }
 
@@ -388,20 +393,22 @@ let PW=640,PH=360,pose=null,poseReady=false,last=null; // last: {L: picture land
 async function loadPose(){
  const V=await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
  const fs=await V.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
- const opts=d=>({baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task',delegate:d},runningMode:'VIDEO',numPoses:1,outputSegmentationMasks:true,minPoseDetectionConfidence:.5,minTrackingConfidence:.5});
+ const opts=d=>({baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_'+settings.model+'/float16/1/pose_landmarker_'+settings.model+'.task',delegate:d},runningMode:'VIDEO',numPoses:1,outputSegmentationMasks:true,minPoseDetectionConfidence:.5,minTrackingConfidence:.5});
  try{pose=await V.PoseLandmarker.createFromOptions(fs,opts('GPU'))}catch(e){pose=await V.PoseLandmarker.createFromOptions(fs,opts('CPU'))}
  poseReady=true;
 }
+let procMs=0;
 function onFrame(now){
+ const t0=performance.now();
  if(lastFrameT){const d=now-lastFrameT;if(d>1)fps=fps?fps*.9+100/d:1000/d}lastFrameT=now;
  if(video.videoWidth&&(video.videoWidth!==VW||video.videoHeight!==VH)){VW=video.videoWidth;VH=video.videoHeight;layout();if(setup.started)startSetup('frame')}
  if(VW>=VH){PW=640;PH=Math.round(640*VH/VW)}else{PH=640;PW=Math.round(640*VW/VH)}
  if(PROC.width!==PW||PROC.height!==PH){PROC.width=PW;PROC.height=PH}
- pctx.drawImage(video,0,0,PW,PH);
- const img=pctx.getImageData(0,0,PW,PH).data;
+ const needPx=settings.tips!=='stick';let img=null;
+ if(needPx){pctx.drawImage(video,0,0,PW,PH);img=pctx.getImageData(0,0,PW,PH).data}
  if(setup.phase==='sticks'&&settings.tips!=='stick')autoCal(img,now);
  if(poseReady){
-  let r=null;try{r=pose.detectForVideo(PROC,now)}catch(e){}
+  let r=null;try{r=pose.detectForVideo(video,now)}catch(e){}
   if(r&&r.landmarks&&r.landmarks[0]){
    last={L:r.landmarks[0].map(l=>({x:l.x,y:l.y,z:l.z,v:l.visibility??1})),W:r.worldLandmarks[0].map(l=>({x:l.x,y:l.y,z:l.z,v:l.visibility??1}))};
    const m=r.segmentationMasks&&r.segmentationMasks[0];
@@ -417,6 +424,7 @@ function onFrame(now){
  if(!busy&&setup.phase!=='sticks'&&body)strokes(tips,now);
  if(last&&body&&!busy)feet(now);
  buildDepth();
+ const pm=performance.now()-t0;procMs=procMs?procMs*.9+pm*.1:pm;
 }
 
 const busyFit=()=>setup.phase==='frame'||setup.phase==='hold';
@@ -472,10 +480,12 @@ function findStick(h,G,E,ppm,now){
  let best=null;
  // look near where the stick was first; if it isn't there (a fast stroke), look all the way round
  // look all the way round every frame (a fast stroke can swing the stick a long way), preferring where it just was
- for(const full of[true]){
-  const lo=-Math.PI,hi=Math.PI,step=.065;
-  for(let th=lo;th<=hi;th+=step){
-   if(thE!==null){let d=Math.abs(th-thE)%(2*Math.PI);if(d>Math.PI)d=2*Math.PI-d;if(d<.95)continue} // not back along your forearm
+ const gd=SK.good[h],nearOnly=gd&&now-gd.t<200,adiff=(x,y)=>{let d=Math.abs(x-y)%(2*Math.PI);return d>Math.PI?2*Math.PI-d:d};
+ for(const narrow of nearOnly?[true,false]:[false]){
+  if(!narrow&&best&&best.sc>0)break;
+  for(let th=-Math.PI;th<=Math.PI;th+=.065){
+   if(narrow&&adiff(th,gd.th)>1.1)continue;
+   if(thE!==null&&adiff(th,thE)<.95)continue; // not back along your forearm
    for(const o of offs){const q=ray(o,th);if(q&&(!best||q.sc>best.sc))best=q}}}
  // fine-tune the best line
  if(best)for(let it=0;it<2;it++){const b0=best;for(const dth of[-.024,-.012,.012,.024])for(const dof of[-w*.5,0,w*.5]){const q=ray(b0.off+dof,b0.th+dth);if(q&&q.sc>best.sc)best=q}}
@@ -625,7 +635,7 @@ function strokes(B,now){
   B=B.filter(Boolean);
   if(B.length===2){const c1=cost(sticks[0],B[0],0)+cost(sticks[1],B[1],1),c2=cost(sticks[0],B[1],0)+cost(sticks[1],B[0],1);as[0]=c1<=c2?B[0]:B[1];as[1]=c1<=c2?B[1]:B[0]}
   else if(B.length===1){if(cost(sticks[0],B[0],0)<=cost(sticks[1],B[0],1))as[0]=B[0];else as[1]=B[0]}}
- sticks.forEach((s,i)=>settings.tips==='stick'?stickHit(s,as[i],now):stick(s,as[i],now));
+ sticks.forEach((s,i)=>{settings.tips==='stick'?stickHit(s,as[i],now):stick(s,as[i],now);hit3(i,as[i],now)});
 }
 function stick(s,b,now){
  if(!b){if(s.pend&&now-s.pend.t>50){fire(s.pend);s.pend=null;s.done=true}if(s.on&&now-s.seen>160){s.on=false;s.pend=null}return}
@@ -659,7 +669,7 @@ function stick(s,b,now){
  }
  if(speed<.2&&!s.pend)s.peak=0;
 }
-function fire(h){hit(h.z.id,h.v,'cam')}
+function fire(h){} // the 2D tracker only follows the sticks now; hit3 decides the hits
 // plain sticks: a drum sounds when the tip comes down fast and STOPS on it (or, when it's seen clearly, as it passes through the head)
 function stickHit(s,b,now){
  if(!b){if(s.on&&now-s.seen>300)s.on=false;return}
@@ -697,6 +707,92 @@ function stickHit(s,b,now){
  s.pc=b.pred?0:b.conf;
 }
 
+/* ---------- the real kit, in 3D: every drum head is a surface at a real height and distance from you ----------
+   Your stick tip is placed in 3D too: the camera gives your hand's position and distance, and a stick is a known
+   length, so the shorter it looks on screen, the more it is pointing out toward the drums. A hit is the moment the
+   tip, coming down fast, reaches a head (played a moment early, to hide the camera's delay) or stops on it. */
+let heads=[];const yOff=store.get('yOff',{}); // how far above or below each head you actually stop: learnt as you play
+function updateHeads(){
+ if(!info||!body){heads=[];return}const out=[];
+ for(const id in info.pieces){if(id==='kick')continue;const p=info.pieces[id];const c=new THREE.Vector3();p.pivot.getWorldPosition(c);
+  out.push({id,c,r:p.r*settings.size,cym:p.cym})}
+ heads=out;
+}
+const plane=z=>z.c.y+(yOff[z.id]||0);
+const across=(z,P)=>Math.hypot(P.x-z.c.x,(P.z-z.c.z)*.75)/(z.r*1.2+.035); // under 1: over this head (distance from the camera is the least sure, so it counts less)
+const HANDS=[{w:16,g:[20,18,22]},{w:15,g:[19,17,21]}];
+const mk3=()=>({p:null,vy:0,t:0,peak:0,peakT:0,armed:true,top:0,hitY:0,lastHit:0,over:null,dh:0,off:null,flash:0});
+const LS=[mk3(),mk3()];
+function tip3D(b,h){
+ const s=LS[h],L=last&&last.L,W=last&&last.W;if(!L||!body)return null;
+ const H=HANDS[h];if(L[H.w].v<.3)return null;
+ s.dh=s.dh?s.dh+(body.D+W[H.w].z-s.dh)*.35:body.D+W[H.w].z;const d=Math.max(.5,s.dh);
+ let gu=b.gu,gv=b.gv;if(gu===undefined){const g=H.g.find(i=>L[i].v>.3);const q=g!==undefined?L[g]:L[H.w];gu=q.x;gv=q.y}
+ const G=unproject(gu,gv,d);
+ if(b.pred&&s.off)return G.add(s.off); // blurred: the stick keeps its angle in your hand
+ const{fx,fy}=lens(),dx=(b.u-gu)/fx*d,dy=-(b.v-gv)/fy*d,l=Math.hypot(dx,dy),Ls=settings.stickLen;
+ const f=Math.sqrt(Math.max(0,Ls*Ls-l*l)); // the part of the stick you can't see on screen points out toward the kit
+ s.off=new THREE.Vector3(dx,dy,f);return G.add(s.off);
+}
+function hit3(h,b,now){
+ const s=LS[h];
+ if(!b||!heads.length){if(s.p&&now-s.t>300)s.p=null;return}
+ const P=tip3D(b,h);if(!P)return;
+ if(!s.p||now-s.t>300){Object.assign(s,{p:P,vy:0,t:now,peak:0,armed:true,top:P.y});return}
+ const dt=Math.max(.008,(now-s.t)/1000);
+ if(P.distanceTo(s.p)/dt>15&&!b.pred){s.p.copy(P);s.t=now;s.vy=0;s.peak=0;s.top=P.y;return} // a tracking slip, not a stroke
+ const py=s.p.y;s.p.lerp(P,b.pred?.5:.85);s.vy=s.vy*.3+((s.p.y-py)/dt)*.7;s.t=now;
+ const down=-s.vy,minSpeed=2.1-.15*settings.sens;
+ // the head the tip is over right now, and how high above its surface
+ let over=null,bc=1e9;for(const z of heads){const a=across(z,s.p);if(a>1)continue;const ab=s.p.y-plane(z),c=a+Math.abs(ab)/.15;if(c<bc){bc=c;over={z,a,ab}}}
+ s.over=over;
+ if(!s.armed&&(s.p.y>s.hitY+.04||(now-s.lastHit>350&&s.vy>.3))){s.armed=true;s.top=s.p.y;s.peak=0} // the stick went back up: ready again
+ if(!s.armed)return;
+ s.top=Math.max(s.top,s.p.y);if(down>minSpeed){if(down>s.peak)s.peak=down;s.peakT=now}
+ const strike=z=>{const v=Math.min(1,.3+(Math.max(s.peak,down)-minSpeed)/5);s.armed=false;s.hitY=s.p.y;s.lastHit=now;s.peak=0;s.flash=now;if(!settings.tap)hit(z.id,v,'cam')};
+ if(settings.tap)return; // the microphone times each hit
+ const fell=s.top-s.p.y>.05;
+ // 1. coming down fast and about to reach a head: play it now
+ if(fell&&!b.pred&&down>minSpeed*1.2){
+  const yNext=s.p.y-down*(settings.look+procMs*.5)/1000;let best=null,bb=1e9;
+  for(const z of heads){const a=across(z,s.p);if(a>1)continue;const pl=plane(z);if(s.p.y>=pl-.03&&yNext<=pl){const c=a+(s.p.y-pl)*3;if(c<bb){bb=c;best=z}}}
+  // another head lower down, under the same stick (a tom on the way down to the snare): wait for where it stops
+  if(best&&!heads.some(o=>o!==best&&plane(o)<plane(best)-.04&&across(o,s.p)<1.3)){strike(best);return}
+ }
+ // 2. the stroke stops or turns back up: that is where the stick landed
+ if(s.peak>minSpeed&&now-s.peakT<300&&down<s.peak*.3){
+  if(fell&&over&&Math.abs(over.ab)<.14){yOff[over.z.id]=Math.max(-.12,Math.min(.12,(yOff[over.z.id]||0)+over.ab*.25));saveYOff();strike(over.z)}
+  else{s.armed=false;s.hitY=s.p.y;s.lastHit=now;s.peak=0} // stopped in mid-air, over nothing
+ }
+}
+let yT=0;function saveYOff(){clearTimeout(yT);yT=setTimeout(()=>store.set('yOff',yOff),1500)}
+function resetYOff(){for(const k in yOff)delete yOff[k];store.set('yOff',{})}
+
+/* ---------- tap mode: play on cushions or a practice pad; the microphone hears the exact moment, the camera says which drum ---------- */
+let mic=null;
+async function startMic(){
+ if(mic||!ac)return;
+ const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+ const code=`class O extends AudioWorkletProcessor{constructor(){super();this.slow=1e-5;this.hold=0}
+  process(i){const x=i[0]&&i[0][0];if(!x)return true;let e=0,pk=0;for(let k=0;k<x.length;k++){e+=x[k]*x[k];pk=Math.max(pk,Math.abs(x[k]))}e/=x.length;
+   if(this.hold>0)this.hold--;else if(e>this.slow*10&&e>3e-5){this.port.postMessage(pk);this.hold=14}
+   this.slow=this.slow*.99+e*.01;return true}}registerProcessor('airkit-onset',O)`;
+ await ac.audioWorklet.addModule(URL.createObjectURL(new Blob([code],{type:'application/javascript'})));
+ const src=ac.createMediaStreamSource(st),n=new AudioWorkletNode(ac,'airkit-onset'),mute=ac.createGain();mute.gain.value=0;
+ src.connect(n);n.connect(mute);mute.connect(ac.destination); // keeps it running; you never hear the mic
+ n.port.onmessage=e=>onTap(performance.now(),e.data);mic={st,n,src};
+}
+function stopMic(){if(!mic)return;mic.st.getTracks().forEach(t=>t.stop());try{mic.src.disconnect();mic.n.disconnect()}catch(e){}mic=null}
+function onTap(now,pk){
+ // the stick that was just coming down; a sound with no stick moving (the speakers, a voice) is ignored
+ let best=null,bs=0;LS.forEach(s=>{if(!s.p)return;const recent=now-s.peakT<180?s.peak:0,sp=Math.max(recent,-s.vy);if(sp>bs){bs=sp;best=s}});
+ if(!best||bs<.8||now-best.lastHit<70)return;
+ let z=best.over&&best.over.z;if(!z){let bd=1e9;for(const q of heads){const a=across(q,best.p);if(a<bd){bd=a;z=q}}if(bd>1.6)z=null}
+ if(!z)return;
+ best.armed=false;best.hitY=best.p.y;best.lastHit=now;best.peak=0;best.flash=now;
+ hit(z.id,Math.min(1,.35+pk*1.6),'tap');
+}
+
 /* ---------- your feet: right foot on the kick pedal, left foot on the hi-hat pedal ---------- */
 const foot={R:{},L:{},kneeR:{},lastKick:0,seen:0};
 function feet(now){
@@ -722,7 +818,7 @@ function feet(now){
 const BONES=[[11,12,.13],[23,24,.13],[11,23,.15],[12,24,.15],[11,13,.06],[13,15,.05],[12,14,.06],[14,16,.05],[15,19,.05],[16,20,.05],[15,17,.05],[16,18,.05],[23,25,.09],[25,27,.07],[24,26,.09],[26,28,.07],[27,31,.05],[28,32,.05],[29,31,.05],[30,32,.05],[0,11,.11],[0,12,.11]];
 function buildDepth(){
  me.material.uniforms.on.value=(last&&body)?1:0;if(!last||!body)return;
- const dh=Math.round(256*VH/VW);if(DW!==256||DH!==dh)makeDepth(256,dh);
+ const dh=Math.round(160*VH/VW);if(DW!==160||DH!==dh)makeDepth(160,dh);
  const D=body.D,{fx}=lens(),L=last.L,Wd=last.W;
  for(let i=0;i<depthData.length;i+=4){depthData[i]=D;depthData[i+1]=0}
  const dep=i=>D+Wd[i].z;
@@ -1007,7 +1103,7 @@ function setupStep(now){
  }else if(now>=setup.holdUntil){
   const r=fitFrom(fit.samples);
   if(r.err){setup.phase='frame';setup.okSince=0;fit.samples=[];return}
-  body=r.body;store.set('body',body);placeKit();chime(true);
+  body=r.body;store.set('body',body);resetYOff();placeKit();chime(true);
   const ledDone=settings.tips==='led'&&settings.ledCal,colDone=settings.tips==='color'&&profs.length,stickDone=settings.tips==='stick'&&settings.stickCal;
   if(ledDone||colDone||stickDone){setup.phase=null;$('#setupTip').classList.add('hide');say('Your kit is ready. Play when you like!',true)}
   else{say('Your kit is ready.',true);setTimeout(()=>startSetup('sticks'),1400);setup.phase='wait'}
@@ -1055,8 +1151,15 @@ function line(x1,y1,x2,y2,col,w,d){g2.lineCap='round';g2.strokeStyle='rgba(0,0,0
 function dot(x,y,r,col,d){g2.fillStyle='rgba(0,0,0,.45)';g2.beginPath();g2.arc(x,y,(r+1.5)*d,0,7);g2.fill();g2.fillStyle=col;g2.beginPath();g2.arc(x,y,r*d,0,7);g2.fill()}
 function drawTracking(now,d){
  // the drum surfaces a stick has to come down through
- g2.strokeStyle='rgba(255,255,255,.55)';g2.lineWidth=1.5*d;g2.setLineDash([5*d,5*d]);
- for(const z of zones){g2.beginPath();g2.moveTo(X(z.u-z.hw),Y(z.v));g2.lineTo(X(z.u+z.hw),Y(z.v));g2.stroke()}g2.setLineDash([]);
+ const scr=P=>{_a.copy(P).project(cam);return[X((_a.x+1)/2),Y((1-_a.y)/2)]};
+ const overIds=new Set(LS.filter(s=>s.p&&s.over).map(s=>s.over.z.id));
+ for(const z of heads){const on=overIds.has(z.id),pl=plane(z);g2.strokeStyle=on?'rgba(255,255,255,.95)':'rgba(255,255,255,.4)';g2.lineWidth=(on?2.5:1.25)*d;g2.setLineDash(on?[]:[5*d,5*d]);g2.beginPath();
+  for(let k=0;k<=24;k++){const t=k/24*Math.PI*2;const[x,y]=scr(new THREE.Vector3(z.c.x+Math.cos(t)*z.r,pl,z.c.z+Math.sin(t)*z.r));k?g2.lineTo(x,y):g2.moveTo(x,y)}g2.stroke()}
+ g2.setLineDash([]);
+ // each tip in 3D, with a line down to the head below it: the line shrinks to nothing as the tip reaches the surface
+ LS.forEach((s,i)=>{if(!s.p)return;const[x,y]=scr(s.p);
+  if(s.over){const[x2,y2]=scr(new THREE.Vector3(s.p.x,plane(s.over.z),s.p.z));line(x,y,x2,y2,'rgba(255,255,255,.7)',1.5,d);dot(x2,y2,3,'#fff',d)}
+  dot(x,y,now-s.flash<140?12:5,STICK_COL[i],d)});
  const L=last&&last.L,ok=i=>L&&L[i].v>.4;
  // your arms
  if(L)for(const[a,b]of[[11,13],[13,15],[12,14],[14,16],[11,12]])if(ok(a)&&ok(b))line(X(L[a].x),Y(L[a].y),X(L[b].x),Y(L[b].y),'rgba(255,255,255,.55)',2,d);
@@ -1076,7 +1179,7 @@ function drawTracking(now,d){
   if(ok(27)&&ok(31))line(X(L[27].x),Y(L[27].y),X(L[31].x),Y(L[31].y),'rgba(62,207,142,.8)',2,d);
  }
  const nSticks=sticks.filter(s=>s.on&&(settings.tips!=='stick'||!s.pred)).length,fOk=now-foot.seen<400&&(foot.R.ok||foot.kneeR.ok);
- const msg=`Sticks ${nSticks}/2 · ${!settings.feet?'feet off':fOk?'feet ✓ · hi-hat '+(hatOpen>.6?'open':hatOpen>.25?'half':'closed'):'feet not in view'} · ${Math.round(fps)} fps`;
+ const msg=`Sticks ${nSticks}/2 · ${!settings.feet?'feet off':fOk?'feet ✓ · hi-hat '+(hatOpen>.6?'open':hatOpen>.25?'half':'closed'):'feet not in view'} · ${Math.round(fps)} fps · ${Math.round(procMs)} ms${settings.tap?' · tap mode'+(mic?' 🎤':' (mic off)'):''}`;
  g2.font=`600 ${13*d}px Inter, sans-serif`;g2.textAlign='left';g2.textBaseline='top';g2.lineWidth=4*d;g2.strokeStyle='rgba(0,0,0,.6)';g2.strokeText(msg,12*d,12*d);g2.fillStyle='#fff';g2.fillText(msg,12*d,12*d);
 }
 let lastT=performance.now();
@@ -1087,7 +1190,7 @@ renderer.setAnimationLoop(()=>{
  if(ac){lessonTick(ac.currentTime);ghostUpdate(ac.currentTime)}
  if(ac&&T.on){if(mode==='groove')misses(ac.currentTime);let cur=null;while(beatQ.length&&beatQ[0].t<=ac.currentTime)cur=beatQ.shift();if(cur)document.querySelectorAll('#beat i').forEach((e,i)=>e.classList.toggle('on',i===cur.b))}
  if(stream)renderer.render(scene,cam);
- updateZones();drawOverlay(now);
+ updateZones();updateHeads();drawOverlay(now);
 });
 
 /* ---------- controls ---------- */
@@ -1103,6 +1206,7 @@ $('#go').onclick=async()=>{
  try{await loadPose()}catch(e){toast('Couldn’t load the body tracker. It downloads from the internet the first time: check your connection and reload.',9000);return}
  await sounds;$('#toast').classList.add('hide');
  if(body)placeKit();
+ if(settings.tap)startMic().catch(()=>toast('Tap mode needs the microphone. Allow it, or switch tap mode off in Settings.',6000));
  startSetup('frame');
 };
 addEventListener('pointerdown',()=>{if(ac&&ac.state!=='running')ac.resume()});
@@ -1121,7 +1225,10 @@ const bind=(id,fmt,after)=>{const el=$('#'+id),out=$('#'+id+'Out');el.value=sett
 const cmF=v=>(v>0?'+':'')+Math.round(v*100)+' cm';
 bind('dist',cmF,placeKit);bind('hgt',cmF,placeKit);bind('side',cmF,placeKit);bind('size',v=>Math.round(v*100)+'%',placeKit);
 bind('fov',v=>v+'°',()=>{setCam();placeKit()});bind('sens',v=>v+'/10');bind('look',v=>v+' ms');bind('tol',v=>'±'+v+'°');bind('vol',v=>Math.round(v*100)+'%',()=>{if(master)master.gain.value=settings.vol});
-bind('ledThr',v=>String(v));
+bind('ledThr',v=>String(v));bind('stickLen',v=>Math.round(v*100)+' cm');
+$('#model').value=settings.model;$('#model').onchange=e=>{settings.model=e.target.value;save();toast('Reload the page to switch the body tracker.',4000)};
+const tapEl=$('#tapCk');tapEl.checked=settings.tap;tapEl.onchange=async()=>{settings.tap=tapEl.checked;save();
+ if(settings.tap){try{await startMic();toast('Tap mode on. Play on your cushions.',3000)}catch(e){settings.tap=false;tapEl.checked=false;save();toast('Couldn’t open the microphone: '+(e.message||e.name),5000)}}else stopMic()};
 const tipsUI=()=>{$('#ledRow').classList.toggle('hide',settings.tips!=='led');$('#tolRow').classList.toggle('hide',settings.tips!=='color')};
 $('#tips').value=settings.tips;tipsUI();$('#tips').onchange=e=>{settings.tips=e.target.value;save();tipsUI();startSetup('sticks')};
 for(const[id,k]of[['followCk','follow'],['feetCk','feet'],['showCk','show'],['guideCk','guide']]){const el=$('#'+id);el.checked=settings[k];el.onchange=()=>{settings[k]=el.checked;save()}}
